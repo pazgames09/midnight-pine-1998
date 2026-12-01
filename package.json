@@ -1,6 +1,6 @@
 {
   "name": "midnight-pine-1998-online",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Jogo Midnight Pine 1998 com servidor multiplayer WebSocket hospedado no Render",
   "main": "server.js",

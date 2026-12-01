@@ -985,6 +985,10 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
 @media(max-width:500px){.dev-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-section{padding:10px}#start-scroll{padding-top:8px}#start-footer #btn-play{font-size:11px}.league-sheet{padding:12px}}
 @media(max-height:420px){#start-footer{padding-top:4px;padding-bottom:max(4px,env(safe-area-inset-bottom))}#start-footer #btn-play,#start-footer #opt-fs-start{min-height:40px;padding-top:7px;padding-bottom:7px}.landing-shell{padding-top:0}.landing-hero-art{height:65px}}
 
+
+/* Ghost 1.4 — responsive game-master console and radio chat */
+.dev-sheet{width:min(100%,960px);background:radial-gradient(ellipse at top right,#183d2c,#0b1813 46%,#050c09);border-color:#53876a}.dev-header h2{color:#a6f1bd;letter-spacing:1px}.dev-section{border-color:#335943}.ghost-kicker{font:700 10px/1.5 monospace;letter-spacing:2px;color:#72c995}.ghost-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;margin-top:9px}.ghost-buttons button{min-height:44px;text-align:left}.ghost-buttons .league-btn:hover{border-color:#a6f1bd}.ghost-map{display:block;width:100%;height:175px;border:1px solid #365847;border-radius:9px;background:#07130d;touch-action:pan-y!important}.ghost-data{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 monospace;color:#bde9c7;background:#08130e;border:1px solid #365847;padding:10px;border-radius:8px;margin-top:8px}.ghost-live-status{color:#85cfa1;font:11px/1.5 monospace}.ghost-nav{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.ghost-nav button{flex:1 1 130px}.ghost-world{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ghost-world>*{min-width:0}#chat-dialog{z-index:10007;background:#020906e8}#chat-dialog .league-sheet{width:min(100%,680px);display:flex;flex-direction:column;max-height:calc(100dvh - 24px);overflow:hidden;min-height:0;margin:auto}#chat-feed{flex:1;min-height:72px;height:clamp(90px,37vh,330px);overflow:auto;overscroll-behavior:contain;border:1px solid #34533f;background:#060f0b;border-radius:10px;padding:10px;touch-action:pan-y!important}.chat-entry{padding:8px 0;border-bottom:1px solid #203b2a;font:13px/1.4 Arial,sans-serif;overflow-wrap:anywhere}.chat-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#96c2a1;font:10px/1.3 monospace}.chat-entry p{color:#e0ede1;margin:5px 0!important;font-size:13px!important}.chat-dev{color:#f1d58a;font-weight:900}.chat-tool{background:transparent;border:1px solid #395745;color:#a6b9a8;border-radius:4px;padding:4px 6px;font:10px Arial;cursor:pointer}.chat-compose{display:flex;gap:6px;margin-top:8px}.chat-compose input{flex:1;min-width:0}.chat-compose button{flex-shrink:0}#chat-open{color:#91e4b0;border-color:#5a9c76}#ghost-stop{color:#eac97b;border-color:#a38542}.chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.chat-head h2{margin:0}.chat-scope{display:flex;gap:7px;margin:7px 0}.chat-scope button{flex:1}.chat-rule{font:10px/1.4 Arial;color:#a2b4a6;margin:5px 0}.chat-status{font:11px/1.4 Arial;color:#e4cb9b;min-height:14px;overflow-wrap:anywhere}#chat-dialog *{touch-action:pan-y}#chat-dialog input{touch-action:auto;user-select:text}#chat-dialog .chat-entry button{touch-action:manipulation}@media(max-height:420px){#chat-dialog .league-sheet{padding:9px;max-height:calc(100dvh - 12px)}#chat-dialog{padding:6px}.chat-rule{font-size:9px}.chat-scope{margin:4px 0}.chat-compose{margin-top:4px}#chat-dialog .league-btn{min-height:34px;padding:6px}.chat-head h2{font-size:18px}#chat-feed{height:95px;min-height:48px}.chat-compose input{padding:7px}}@media(max-width:480px){.ghost-world{grid-template-columns:1fr}.ghost-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -1040,7 +1044,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
         <button class="retro-btn" id="btn-dome">LUZ [L]</button>
         <button class="retro-btn" id="btn-radio">RÁDIO [M]</button>
         <button class="retro-btn" id="btn-center">CENTRO</button>
-        <button class="retro-btn" id="btn-pause">II PAUSA</button>
+        <button class="retro-btn" id="chat-open" hidden>CHAT [T]</button><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button><button class="retro-btn" id="btn-pause">II PAUSA</button>
     </div>
 
     <!-- Botão Contextual de Interação (Sair, Entrar no Carro, Geladeira Monster, Caixa, Conversar) -->
@@ -1196,13 +1200,20 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
 
 <div id="league-dialog" class="league-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="league-dialog-title"><div class="league-sheet"><button type="button" id="league-close" class="league-close" aria-label="Fechar">✕</button><div class="league-kicker">MIDNIGHT PINE 1998 / ROAD LEAGUE</div><h2 id="league-dialog-title">Identificação do piloto</h2><div id="league-auth"><p>Use um apelido e uma senha exclusiva para o jogo. Seu progresso fica vinculado à conta.</p><div class="league-actions"><button type="button" id="league-tab-login" class="league-btn primary">ENTRAR</button><button type="button" id="league-tab-register" class="league-btn">CRIAR CONTA</button></div><form id="league-form"><label for="league-user">APELIDO DO PILOTO</label><input id="league-user" name="username" minlength="3" maxlength="20" required autocomplete="username" placeholder="Ex.: Piloto98" pattern="[A-Za-z0-9_]{3,20}"><label for="league-pass">SENHA</label><input id="league-pass" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" required placeholder="Mínimo 8 caracteres"><button type="submit" class="league-btn primary" id="league-submit" style="width:100%;margin-top:16px">ENTRAR NA CONTA</button></form></div><div id="league-board" hidden><p>Classificação por Wins. Empates são decididos pela distância total percorrida.</p><div id="league-place" class="league-kicker"></div><table class="league-table"><thead><tr><th>#</th><th>PILOTO</th><th>KM</th><th>WINS</th></tr></thead><tbody id="league-rows"></tbody></table><button type="button" id="league-refresh" class="league-btn" style="margin-top:12px">ATUALIZAR RANKING</button></div><div class="league-message" id="league-message" role="status"></div></div></div>
 <div id="dev-dialog" class="league-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dev-title"><div class="league-sheet dev-sheet">
-<button type="button" class="league-close" id="dev-close" aria-label="Fechar painel">✕</button><div class="dev-header"><div class="dev-emblem">◇</div><div><div class="dev-badge">MP98 / ACESSO RESTRITO</div><h2 id="dev-title">Developer Console</h2><div class="league-caption">ADM • DEVELOPER CONTROL 1.3.0</div></div></div>
+<button type="button" class="league-close" id="dev-close" aria-label="Fechar painel">✕</button><div class="dev-header"><div class="dev-emblem">◇</div><div><div class="dev-badge">MP98 / ACESSO RESTRITO</div><h2 id="dev-title">GHOST PROTOCOL</h2><div class="league-caption">ADM • GAME MASTER / 1.4.0</div></div></div>
 <div class="dev-grid"><div><small>CONTAS</small><strong id="dev-total">—</strong></div><div><small>NA SALA</small><strong id="dev-online">—</strong></div><div><small>SALAS</small><strong id="dev-rooms">—</strong></div><div><small>SUSPENSAS</small><strong id="dev-banned">—</strong></div></div>
-<div class="dev-section"><h3>01 / GERENCIAR PILOTOS</h3><div class="dev-row"><input id="dev-search" placeholder="Buscar apelido" maxlength="20" aria-label="Buscar apelido"><button type="button" class="league-btn" id="dev-refresh">BUSCAR / ATUALIZAR</button></div><label for="dev-player">CONTA DO PILOTO</label><select id="dev-player"><option value="">Selecione um piloto</option></select><div class="dev-nav"><button class="league-btn" type="button" id="dev-prev">‹ ANTERIOR</button><span id="dev-page" class="league-caption"></span><button class="league-btn" type="button" id="dev-next">PRÓXIMA ›</button></div><div id="dev-player-info" class="dev-player">Selecione uma conta para consultar.</div>
-<label for="dev-action">AÇÃO ADMINISTRATIVA</label><select id="dev-action"><option value="wallet">Definir saldo ($)</option><option value="wins">Definir Wins (ajusta km)</option><option value="kick">Encerrar sessão / expulsar</option><option value="ban">Suspender conta</option><option value="unban">Reativar conta</option></select><label for="dev-value" id="dev-value-label">NOVO VALOR</label><input id="dev-value" type="number" min="0" step="0.01" placeholder="0"><div class="dev-hint">Alterações de saldo e Wins encerram a sessão antiga para impedir que o save anterior sobrescreva a correção. Suspensão é da conta, não do modo convidado.</div><button type="button" id="dev-apply" class="league-btn dev-danger">CONFIRMAR ALTERAÇÃO</button></div>
-<div class="dev-section"><h3>02 / COMUNICAÇÃO GLOBAL</h3><label for="dev-announcement">ANÚNCIO PARA AS SALAS CONECTADAS</label><textarea id="dev-announcement" maxlength="180" placeholder="Mensagem do desenvolvedor..."></textarea><button type="button" id="dev-send" class="league-btn primary">TRANSMITIR ANÚNCIO</button></div>
-<div class="dev-section"><h3>03 / HISTÓRICO ADMINISTRATIVO</h3><div id="dev-audit" class="dev-hint">Carregando registros...</div></div><div id="dev-status" class="league-message" role="status" aria-live="polite">Conectando ao servidor...</div>
+
+<div class="ghost-nav"><button class="league-btn" id="ghost-nav-live">RADAR AO VIVO</button><button class="league-btn" id="ghost-nav-accounts">CONTAS E ECONOMIA</button><button class="league-btn" id="ghost-nav-comms">COMUNICAÇÃO / LOGS</button></div>
+<div class="dev-section" id="ghost-live"><div class="ghost-kicker">01 / LIVE WORLD NETWORK</div><h3>RADAR OPERACIONAL</h3><p class="ghost-live-status" id="ghost-live-status">Conectando...</p><label for="ghost-room">SALA ATIVA</label><select id="ghost-room"><option value="">Nenhuma sala ativa</option></select><svg class="ghost-map" id="ghost-radar" viewBox="0 0 320 175" role="img" aria-label="Posições virtuais dos jogadores na sala"></svg><label for="ghost-target">PILOTO ONLINE</label><select id="ghost-target"><option value="">Selecione um piloto</option></select><div class="ghost-data" id="ghost-info">Selecione um jogador para consultar sua atividade no jogo.</div><div class="ghost-buttons"><button class="league-btn" data-ghost="jump">↗ ENTRAR NA SALA</button><button class="league-btn" data-ghost="tp">◎ TELEPORTAR</button><button class="league-btn" data-ghost="spectate">◉ OBSERVAR</button><button class="league-btn" data-ghost="bring">↙ TRAZER</button><button class="league-btn" data-ghost="freeze">Ⅱ IMOBILIZAR 30s</button><button class="league-btn" data-ghost="unfreeze">▷ LIBERAR</button><button class="league-btn" data-ghost="refuel">+ ABASTECER</button><button class="league-btn dev-danger" data-ghost="kick_live">× EXPULSAR DA SALA</button><button class="league-btn dev-danger" data-ghost="mute">MUDO 10 MIN</button><button class="league-btn" data-ghost="unmute">LIBERAR CHAT</button></div><div class="dev-hint">Somente dados do jogo. Teletransporte e observação exigem ADM conectado e jogo iniciado; trazer exige a mesma sala. A observação não gera KM ou dinheiro. Comandos são registrados; a simulação é do cliente e não é inviolável.</div></div>
+<div class="dev-section" id="ghost-world"><div class="ghost-kicker">02 / WORLD CONTROL</div><h3>AMBIENTE DA SALA</h3><div class="ghost-world"><div><label for="ghost-weather">CLIMA VISUAL</label><select id="ghost-weather"><option value="rain">Chuva original</option><option value="clear">Sem chuva</option><option value="fog">Neblina intensa</option></select><button class="league-btn" data-ghost="weather">APLICAR CLIMA</button></div><div><label for="ghost-hour">HORA NO RELÓGIO (0–23)</label><input id="ghost-hour" type="number" min="0" max="23" value="2"><button class="league-btn" data-ghost="time">APLICAR HORA</button></div></div><div class="ghost-buttons"><button class="league-btn" data-ghost="infinite_fuel" data-enabled="true">COMBUSTÍVEL ADM ∞</button><button class="league-btn" data-ghost="infinite_fuel" data-enabled="false">COMBUSTÍVEL NORMAL</button></div><div class="dev-hint">Clima e relógio afetam a sala selecionada; não mudam o ciclo de iluminação. Combustível infinito apenas na sessão ADM.</div></div>
+<div class="dev-section" id="ghost-accounts"><h3>03 / GERENCIAR PILOTOS</h3><div class="dev-row"><input id="dev-search" placeholder="Buscar apelido" maxlength="20" aria-label="Buscar apelido"><button type="button" class="league-btn" id="dev-refresh">BUSCAR / ATUALIZAR</button></div><label for="dev-player">CONTA DO PILOTO</label><select id="dev-player"><option value="">Selecione um piloto</option></select><div class="dev-nav"><button class="league-btn" type="button" id="dev-prev">‹ ANTERIOR</button><span id="dev-page" class="league-caption"></span><button class="league-btn" type="button" id="dev-next">PRÓXIMA ›</button></div><div id="dev-player-info" class="dev-player">Selecione uma conta para consultar.</div>
+<label for="dev-action">AÇÃO ADMINISTRATIVA</label><select id="dev-action"><option value="wallet">Definir saldo ($)</option><option value="wins">Definir Wins (ajusta km)</option><option value="km">Definir quilometragem</option><option value="kick">Encerrar sessão / expulsar</option><option value="ban">Suspender conta</option><option value="unban">Reativar conta</option></select><label for="dev-value" id="dev-value-label">NOVO VALOR</label><input id="dev-value" type="number" min="0" step="0.01" placeholder="0"><div class="dev-hint">Alterações de saldo e Wins encerram a sessão antiga para impedir que o save anterior sobrescreva a correção. Suspensão é da conta, não do modo convidado.</div><button type="button" id="dev-apply" class="league-btn dev-danger">CONFIRMAR ALTERAÇÃO</button></div>
+<div class="dev-section" id="ghost-comms"><h3>04 / COMUNICAÇÃO GLOBAL</h3><label for="dev-announcement">ANÚNCIO PARA AS SALAS CONECTADAS</label><textarea id="dev-announcement" maxlength="180" placeholder="Mensagem do desenvolvedor..."></textarea><button type="button" id="dev-send" class="league-btn primary">TRANSMITIR ANÚNCIO</button></div>
+<div class="dev-section"><h3>05 / HISTÓRICO ADMINISTRATIVO</h3><div id="dev-audit" class="dev-hint">Carregando registros...</div></div><div id="dev-status" class="league-message" role="status" aria-live="polite">Conectando ao servidor...</div>
 </div></div>
+
+<div id="chat-dialog" class="league-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="chat-title"><div class="league-sheet"><div class="chat-head"><div><div class="ghost-kicker">MP98 / RADIO NETWORK</div><h2 id="chat-title">Rádio dos pilotos</h2></div><button class="league-close" id="chat-close" type="button" aria-label="Fechar chat">✕</button></div><div class="chat-scope"><button class="league-btn primary" id="chat-global" type="button">GLOBAL</button><button class="league-btn" id="chat-room" type="button">SALA</button><button class="league-btn" id="chat-unblock" type="button">DESBLOQUEAR TODOS</button></div><div class="chat-rule">Chat público para contas cadastradas. Respeite os pilotos; não compartilhe dados pessoais, senhas ou contatos. Bloqueie ou denuncie mensagens inadequadas.</div><div id="chat-feed" role="log" aria-live="polite"></div><form class="chat-compose" id="chat-form"><input id="chat-text" maxlength="180" placeholder="Digite sua mensagem..." autocomplete="off" aria-label="Mensagem"><button class="league-btn primary" type="submit">ENVIAR</button></form><div class="chat-status" id="chat-status" role="status"></div></div></div>
+
 <!-- Aviso de Rotação para Modo Paisagem (Landscape) -->
 <div id="portrait-warning">
     <div class="phone-rotate-icon"></div>
@@ -2240,7 +2251,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
             L('dev-open').hidden=L('dev-open-pause').hidden=account?.admin!==true;
             if(account?.admin===true)L('league-account').textContent='◇ DEVELOPER • ADM • FORA DO RANKING';
             else L('dev-dialog').hidden=true;
-            if(state.mpConnected&&typeof mpSocket!=='undefined'&&mpSocket)mpSocket.close();
+            if(typeof mpSocket!=='undefined'&&mpSocket&&(mpSocket.readyState===WebSocket.OPEN||mpSocket.readyState===WebSocket.CONNECTING))mpSocket.close();
             L('league-status').textContent=account?'Conta conectada. Salvamento automático a cada 5 segundos.':'Crie sua conta para salvar e participar do ranking. Você também pode jogar como convidado.';
             leagueRender();
         }
@@ -2250,14 +2261,14 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
         const devDialog=L('dev-dialog');
         function devStatus(message){L('dev-status').textContent=message;}
         function devSelection(){const p=dev.players.find(a=>a.username===L('dev-player').value);L('dev-player-info').textContent=p?`${p.username} • ${(p.meters/1000).toFixed(2)} km • ${p.wins} Wins • $${p.wallet.toFixed(2)} • ${p.banned?'SUSPENSA':'ATIVA'}`:'Selecione uma conta para consultar.';}
-        function devAction(){const a=L('dev-action').value, input=L('dev-value');input.hidden=L('dev-value-label').hidden=!['wallet','wins'].includes(a);input.step=a==='wins'?'1':'0.01';input.max=a==='wins'?'100000':'1000000000';input.value='';}
+        function devAction(){const a=L('dev-action').value, input=L('dev-value');input.hidden=L('dev-value-label').hidden=!['wallet','wins','km'].includes(a);input.step=a==='wins'?'1':'0.01';input.max=a==='wins'?'100000':a==='km'?'10000000':'1000000000';input.value='';}
         async function devLoad(){if(dev.busy)return;dev.busy=true;devStatus('Consultando Neon...');try{const d=await leagueAPI('admin?q='+encodeURIComponent(dev.query)+'&offset='+dev.offset);for(const k of ['total','online','rooms','banned'])L('dev-'+k).textContent=d[k];dev.players=d.players;const select=L('dev-player'),old=select.value;select.replaceChildren(new Option('Selecione um piloto',''));for(const p of d.players)select.add(new Option(p.username+(p.banned?' • SUSPENSA':''),p.username));if(d.players.some(p=>p.username===old))select.value=old;devSelection();L('dev-page').textContent='Página '+(dev.offset/50+1);L('dev-prev').disabled=dev.offset===0;L('dev-next').disabled=d.players.length<50;const audit=L('dev-audit');audit.replaceChildren();for(const a of d.audit){const line=document.createElement('div');line.className='dev-log';line.textContent=new Date(a.at).toLocaleString('pt-BR')+' • '+a.action+' • '+(a.target||'GLOBAL')+' • '+JSON.stringify(a.detail);audit.append(line);}if(!d.audit.length)audit.textContent='Nenhuma ação registrada.';devStatus('Neon conectado • '+d.players.length+' contas nesta página.');}catch(e){devStatus(e.message);if(e.status===403){L('dev-open').hidden=L('dev-open-pause').hidden=true;}}finally{dev.busy=false;}}
         async function devWrite(body){if(dev.busy)return;dev.busy=true;devStatus('Executando...');try{await leagueAPI('admin',body);devStatus('Ação registrada com sucesso.');if(body.action==='announce')L('dev-announcement').value='';}catch(e){devStatus(e.message);return;}finally{dev.busy=false;}await devLoad();}
-        function devOpen(){if(league.account?.admin!==true)return;devDialog.hidden=false;dev.offset=0;dev.query=L('dev-search').value;devLoad();L('dev-close').focus();}
+        function devOpen(){if(league.account?.admin!==true)return;devDialog.hidden=false;dev.offset=0;dev.query=L('dev-search').value;devLoad();ghostLoad();L('dev-close').focus();}
         function devClose(){if(dev.busy)return;devDialog.hidden=true;const button=L(state.started?'dev-open-pause':'dev-open');if(!button.hidden)button.focus();}
         L('dev-open').onclick=L('dev-open-pause').onclick=devOpen;L('dev-close').onclick=devClose;L('dev-player').onchange=devSelection;L('dev-action').onchange=devAction;
         L('dev-refresh').onclick=()=>{dev.offset=0;dev.query=L('dev-search').value;devLoad();};L('dev-prev').onclick=()=>{if(!dev.busy){dev.offset=Math.max(0,dev.offset-50);devLoad();}};L('dev-next').onclick=()=>{if(!dev.busy){dev.offset+=50;devLoad();}};
-        L('dev-apply').onclick=()=>{const username=L('dev-player').value,action=L('dev-action').value;if(!username){devStatus('Selecione uma conta.');return;}const input=L('dev-value');if(['wallet','wins'].includes(action)&&(!input.value||!input.checkValidity())){devStatus('Informe um valor válido.');return;}const value=Number(input.value);if(confirm('Confirmar '+L('dev-action').selectedOptions[0].textContent+' para '+username+'?'))devWrite({action,username,value});};
+        L('dev-apply').onclick=()=>{const username=L('dev-player').value,action=L('dev-action').value;if(!username){devStatus('Selecione uma conta.');return;}const input=L('dev-value');if(['wallet','wins','km'].includes(action)&&(!input.value||!input.checkValidity())){devStatus('Informe um valor válido.');return;}const value=Number(input.value);if(confirm('Confirmar '+L('dev-action').selectedOptions[0].textContent+' para '+username+'?'))devWrite({action,username,value});};
         L('dev-send').onclick=()=>{const message=L('dev-announcement').value.trim();if(message&&confirm('Transmitir para todas as salas conectadas?'))devWrite({action:'announce',message});};
         devAction();
 
@@ -3794,7 +3805,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
         }
 
         function toggleExitEnterCar() {
-            if (!state.started || state.paused) return;
+            if (!state.started || state.paused || ghost.spectate || performance.now()<ghost.freezeUntil || !chatDialog.hidden) return;
             if (state.registerOpen) {
                 closeGasRegister();
                 return;
@@ -3997,8 +4008,10 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
         }
 
         window.addEventListener('keydown', (e) => {
+            if (!chatDialog.hidden) { if(e.code==='Escape'){radioClose();e.preventDefault();}return; }
             if (!devDialog.hidden) { if(e.code==='Escape'){devClose();e.preventDefault();} return; }
             if (!leagueDialog.hidden || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) { if(e.code==='Escape'&&!leagueDialog.hidden){leagueClose();e.preventDefault();} return; }
+            if(e.code==='KeyT'&&!e.repeat&&state.started&&!state.paused&&!L('chat-open').hidden){e.preventDefault();radioOpen();return;}
             if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
             if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
             if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
@@ -4185,6 +4198,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
         document.getElementById('btn-resume').addEventListener('click', () => setPaused(false));
 
         document.getElementById('btn-restart').addEventListener('click', () => {
+            ghostStop();
             if (state.onFoot) {
                 state.onFoot = false;
                 carGroup.add(camera);
@@ -4217,7 +4231,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
             keys.up = keys.down = keys.left = keys.right = false;
             audio.init();
             requestLandscapeFullscreen();
-            state.started = true;
+            state.started = true;radioAvailability();
             document.body.classList.add('mp98-playing');
             state.paused = false;
             document.getElementById('start-screen').style.display = 'none';
@@ -4230,7 +4244,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
         let lastTime = performance.now();
 
         function isPortraitBlocked() {
-            return window.innerHeight > window.innerWidth;
+            return document.body.classList.contains('platform-android') && window.innerHeight > window.innerWidth;
         }
 
         function updateLandmarksPlacement() {
@@ -4389,6 +4403,34 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
             }
         }
 
+
+        const ghost={players:[],rooms:[],busy:false,writing:false,freezeUntil:0,spectate:null,spectateWait:0,infinite:false,weather:'rain'};
+        const radio={scope:'global',messages:[],blocked:new Set(),joined:false,unread:0};
+        const chatDialog=L('chat-dialog');
+        function ownSocket(){try{return !!mpSocket&&new URL(mpSocket.url).host===location.host&&new URL(mpSocket.url).protocol===(location.protocol==='https:'?'wss:':'ws:');}catch(_){return false;}}
+        function clearDrive(){keys.up=keys.down=keys.left=keys.right=false;}
+        function radioStatus(s){L('chat-status').textContent=s;}
+        function radioAvailability(){L('chat-open').hidden=!(state.started&&radio.joined&&ownSocket()&&league.account);L('chat-open').textContent='CHAT [T]'+(radio.unread?' • '+Math.min(99,radio.unread):'');}
+        function radioRender(){const feed=L('chat-feed');feed.replaceChildren();for(const m of radio.messages){if(radio.blocked.has(m.nick.toLowerCase())||m.scope!==radio.scope||(m.scope==='room'&&m.room!==state.mpRoom))continue;const line=document.createElement('div');line.className='chat-entry';const meta=document.createElement('div');meta.className='chat-meta';const name=document.createElement('strong');name.textContent=(m.admin?'[DEV] ':'')+m.nick;name.className=m.admin?'chat-dev':'';meta.append(name,document.createTextNode(' • '+new Date(m.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));if(m.nick.toLowerCase()!==league.account?.username?.toLowerCase()){const block=document.createElement('button');block.type='button';block.className='chat-tool';block.textContent='Bloquear';block.onclick=()=>{radio.blocked.add(m.nick.toLowerCase());radioRender();};const report=document.createElement('button');report.type='button';report.className='chat-tool';report.textContent='Denunciar';report.onclick=()=>{if(confirm('Denunciar esta mensagem à moderação?')&&ownSocket()&&radio.joined)mpSocket.send(JSON.stringify({type:'chat_report',id:m.id}));};meta.append(block,report);}const p=document.createElement('p');p.textContent=m.message;line.append(meta,p);feed.append(line);}if(!feed.childNodes.length)feed.textContent='Nenhuma mensagem neste canal nesta sessão.';feed.scrollTop=feed.scrollHeight;}
+        function radioOpen(){if(L('chat-open').hidden)return;clearDrive();state.speed=0;chatDialog.hidden=false;radio.unread=0;radioAvailability();radioRender();radioStatus('');L('chat-text').focus();}
+        function radioClose(){chatDialog.hidden=true;clearDrive();L('chat-text').blur();}
+        L('chat-open').onclick=radioOpen;L('chat-close').onclick=radioClose;L('chat-unblock').onclick=()=>{radio.blocked.clear();radioRender();};
+        for(const scope of ['global','room'])L('chat-'+scope).onclick=()=>{radio.scope=scope;for(const n of ['global','room'])L('chat-'+n).classList.toggle('primary',n===scope);radioRender();};
+        L('chat-form').onsubmit=e=>{e.preventDefault();const field=L('chat-text'),message=field.value.trim();if(!message)return;if(!radio.joined||!ownSocket()||mpSocket.readyState!==WebSocket.OPEN){radioStatus('Conecte-se ao multiplayer oficial.');return;}mpSocket.send(JSON.stringify({type:'chat',scope:radio.scope,message}));field.value='';radioStatus('');};
+        function ghostSelected(){return ghost.players.find(p=>p.id===L('ghost-target').value);}
+        function ghostRender(){const room=L('ghost-room').value, target=ghostSelected(),info=L('ghost-info');info.textContent=target?`${target.nick} • ${target.room}\n${!target.playing?'MENU':target.paused?'PAUSADO':target.frozen?'IMOBILIZADO':target.onFoot?'A PÉ':'DIRIGINDO'} • ${Math.round(target.kmh||0)} km/h\n${CAR_CATALOG[target.carIndex]?.name||'Veículo desconhecido'} • tanque ${Math.round(target.fuel||0)}%\nX ${target.x.toFixed(1)} / Z ${target.z.toFixed(1)} • ${target.registered?'CONTA':'CONVIDADO'}${target.muted?' • CHAT MUDO':''}`:'Selecione um piloto online.';
+          const svg=L('ghost-radar'),ns='http://www.w3.org/2000/svg';svg.replaceChildren();const el=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);return n;};for(let i=0;i<=320;i+=20)el('line',{x1:i,y1:0,x2:i,y2:175,stroke:'#173725','stroke-width':.6});for(let i=0;i<175;i+=20)el('line',{x1:0,y1:i,x2:320,y2:i,stroke:'#173725','stroke-width':.6});el('rect',{x:112,y:0,width:96,height:175,fill:'#162b21'});el('line',{x1:160,y1:0,x2:160,y2:175,stroke:'#668577','stroke-dasharray':'6 8'});const ps=ghost.players.filter(p=>p.room===room&&p.playing),center=target?.room===room?target.z:ps[0]?.z||0,span=Math.max(100,...ps.map(p=>Math.abs(p.z-center)));for(const p of ps){const x=160+Math.max(-115,Math.min(115,p.x*4)),y=87.5+Math.max(-78,Math.min(78,(p.z-center)/span*75));el('circle',{cx:x,cy:y,r:p.id===target?.id?7:4,fill:p.admin?'#f4ce80':'#7ee9a5',stroke:'#07130d','stroke-width':1});const label=el('text',{x:Math.min(250,x+9),y:Math.max(10,y-5),fill:'#c4ebce','font-size':9});label.textContent=p.nick.slice(0,14);}const label=el('text',{x:8,y:13,fill:'#a1c9ad','font-size':9});label.textContent=(room||'SEM SALA')+' / '+ps.length+' EM JOGO';}
+        async function ghostLoad(){if(ghost.busy||ghost.writing||devDialog.hidden||league.account?.admin!==true)return;ghost.busy=true;try{const d=await leagueAPI('live');ghost.players=d.players;ghost.rooms=d.rooms;const roomsEl=L('ghost-room'),oldRoom=roomsEl.value;const roomSig=JSON.stringify(d.rooms.map(r=>[r.name,r.count,r.limit]));if(roomsEl.dataset.sig!==roomSig){roomsEl.dataset.sig=roomSig;roomsEl.replaceChildren(new Option('Selecione uma sala',''));for(const r of d.rooms)roomsEl.add(new Option(`${r.name} (${r.count}/${r.limit})`,r.name));}if(d.rooms.some(r=>r.name===oldRoom))roomsEl.value=oldRoom;else if(d.rooms.length)roomsEl.value=d.rooms[0].name;const target=L('ghost-target'),old=target.value;const targetSig=JSON.stringify(d.players.filter(p=>!p.admin).map(p=>[p.id,p.nick,p.room]));if(target.dataset.sig!==targetSig){target.dataset.sig=targetSig;target.replaceChildren(new Option('Selecione um piloto',''));for(const p of d.players.filter(p=>!p.admin))target.add(new Option(`${p.nick} • ${p.room}`,p.id));}if(d.players.some(p=>p.id===old&&!p.admin))target.value=old;L('ghost-live-status').textContent=`● TELEMETRIA DO JOGO • ${d.players.length} conectados • ${d.rooms.length} salas`;ghostRender();}catch(e){L('ghost-live-status').textContent=e.message;if(e.status===403){devDialog.hidden=true;L('dev-open').hidden=L('dev-open-pause').hidden=true;}}finally{ghost.busy=false;}}
+        L('ghost-room').onchange=ghostRender;L('ghost-target').onchange=()=>{const p=ghostSelected();if(p)L('ghost-room').value=p.room;ghostRender();};
+        for(const [id,target] of [['ghost-nav-live','ghost-live'],['ghost-nav-accounts','ghost-accounts'],['ghost-nav-comms','ghost-comms']])L(id).onclick=()=>L(target).scrollIntoView({block:'start',behavior:'smooth'});
+        for(const button of document.querySelectorAll('[data-ghost]'))button.onclick=async()=>{if(ghost.writing||league.account?.admin!==true)return;const action=button.dataset.ghost,room=L('ghost-room').value,id=L('ghost-target').value;let value;if(action==='weather')value=L('ghost-weather').value;if(action==='time')value=Number(L('ghost-hour').value);if(action==='infinite_fuel')value=button.dataset.enabled==='true';if(['bring','freeze','kick_live','mute'].includes(action)&&!confirm('Confirmar '+button.textContent+' para '+(ghostSelected()?.nick||'piloto')+'?'))return;ghost.writing=true;try{await leagueAPI('live',{action,id,room,value});L('ghost-live-status').textContent='Comando enviado e registrado.';devStatus('Comando enviado.');if(['jump','tp','spectate'].includes(action)){devDialog.hidden=true;if(state.paused)setPaused(false);}}catch(e){L('ghost-live-status').textContent=e.message;devStatus(e.message);}finally{ghost.writing=false;}ghostLoad();};
+        setInterval(ghostLoad,3500);
+        function ghostStop(){if(!ghost.spectate)return;ghost.spectate=null;L('ghost-stop').hidden=true;clearDrive();state.speed=0;showSubtitle('Observação encerrada.',2400);}
+        L('ghost-stop').onclick=ghostStop;
+        function ghostTeleport(x,z,yaw){if(!state.started||![x,z,yaw].every(Number.isFinite))return;ghostStop();clearDrive();state.speed=0;state.carX=x;state.distanceZ=-z;state.carYaw=yaw;state.playerPos.set(x,1.65,z);state.walkYaw=yaw;state.lookYaw=0;state.lookPitch=0;state.onFoot=false;state.registerOpen=state.npcModalOpen=state.fridgeOpen=false;for(const id of ['gas-register-modal','npc-dialogue-modal','monster-fridge-modal'])L(id).style.display='none';carGroup.add(camera);camera.position.copy(DRIVER_EYE_POS);carGroup.position.set(x,0,z);carGroup.rotation.y=yaw;updateControlLayoutForMode();updateLandmarksPlacement();showSubtitle('Posição ajustada pela administração.',3000);}
+        function ghostControl(msg){if(!ownSocket()||!radio.joined)return;switch(msg.action){case 'teleport':ghostTeleport(msg.x,msg.z,msg.yaw);break;case 'freeze':ghost.freezeUntil=performance.now()+30000;clearDrive();state.speed=0;showSubtitle('Movimento suspenso por 30 segundos pela moderação.',5000);break;case 'unfreeze':ghost.freezeUntil=0;showSubtitle('Movimento liberado.',2500);break;case 'refuel':state.fuel=100;showSubtitle('Tanque reabastecido pela administração.',3000);break;case 'spectate':if(league.account?.admin===true&&state.started){ghost.spectate=String(msg.id);ghost.spectateWait=performance.now()+3500;L('ghost-stop').hidden=false;showSubtitle('Observação de jogo ativa • sem recompensa por distância.',4000);}break;case 'stop_spectate':ghostStop();break;case 'infinite_fuel':if(league.account?.admin===true){ghost.infinite=msg.enabled===true;showSubtitle(ghost.infinite?'Combustível ADM infinito.':'Combustível normal.',3000);}break;}}
+        function ghostFrame(){if(ghost.infinite&&league.account?.admin===true&&radio.joined)state.fuel=100;if(ghost.spectate){const p=remotePlayers.get(ghost.spectate);if(!p){if(performance.now()>ghost.spectateWait)ghostStop();return;}ghost.spectateWait=0;clearDrive();state.speed=0;state.carX=p.targetX;state.distanceZ=-(p.targetZ+7);state.carYaw=p.targetYaw;carGroup.position.set(state.carX,0,-state.distanceZ);carGroup.rotation.y=state.carYaw;camera.position.copy(DRIVER_EYE_POS);camera.rotation.set(0,0,0);}}
+
         function connectMultiplayer() {
             const urlField = document.getElementById('mp-server-url');
             const defaultSocketUrl = location.protocol === 'https:' ? `wss://${location.host}` : `ws://${location.host}`;
@@ -4448,7 +4490,13 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
                 if (msg.type === 'welcome') {
                     state.mpId = msg.id;
                 } else if (msg.type === 'joined') {
+                    state.mpRoom=msg.room;L('mp-room').value=msg.room;radio.joined=true;if(msg.moved){clearAllRemotePlayers();ghostStop();}radioAvailability();if(!chatDialog.hidden)radioRender();
                     statusBadge.textContent = `CONECTADO • SALA: ${msg.room} • ${msg.players}/${msg.limit}`;
+                } else if (msg.type==='chat'&&ownSocket()&&radio.joined&&typeof msg.message==='string'&&typeof msg.nick==='string') {
+                    radio.messages.push(msg);if(radio.messages.length>100)radio.messages.shift();if(chatDialog.hidden){if(!radio.blocked.has(msg.nick.toLowerCase()))radio.unread++;radioAvailability();}else radioRender();
+                } else if (msg.type==='chat_notice'&&ownSocket()) {radioStatus(String(msg.message||''));
+                } else if (msg.type==='dev_control') {ghostControl(msg);
+                } else if (msg.type==='world'&&ownSocket()) {ghost.weather=['rain','clear','fog'].includes(msg.weather)?msg.weather:'rain';if(Number.isInteger(msg.hour)&&msg.hour>=0&&msg.hour<=23)state.clockSeconds=msg.hour*3600;
                 } else if (msg.type === 'announcement' && typeof msg.message==='string') {
                     showSubtitle('◇ ADM • '+msg.message.slice(0,180),8000);
                 } else if (msg.type === 'room_full') {
@@ -4492,7 +4540,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
             };
 
             mpSocket.onclose = (event) => {
-                state.mpConnected = false;
+                state.mpConnected = false;radio.joined=false;radio.unread=0;radio.messages=[];radioClose();radioAvailability();ghostStop();ghost.freezeUntil=0;ghost.infinite=false;ghost.weather='rain';
                 state.mpId = null;
                 clearAllRemotePlayers();
                 statusBadge.textContent = event.code===4003?'SESSÃO ENCERRADA • ENTRE NOVAMENTE':'MULTIPLAYER: DESCONECTADO (SOLO)';
@@ -4539,7 +4587,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
                 yaw: Number(sendYaw.toFixed(3)),
                 carIndex: state.selectedCarIndex,
                 onFoot: state.onFoot,
-                speed: Number(state.speed.toFixed(2))
+                speed: Number(state.speed.toFixed(2)),kmh:Math.max(0,state.speed/(CAR_CATALOG[state.selectedCarIndex]?.maxSpeed||35)*(CAR_CATALOG[state.selectedCarIndex]?.maxKmh||120)),fuel:state.fuel,playing:state.started,paused:state.paused||!chatDialog.hidden
             }));
         }
 
@@ -4553,7 +4601,9 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
                     `NOV 28 1998  ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
             }
 
-            const blocked = isPortraitBlocked() || state.paused;
+            ghostFrame();const motionLocked=performance.now()<ghost.freezeUntil||!!ghost.spectate||!chatDialog.hidden;
+            if(motionLocked){clearDrive();state.speed=0;}
+            const blocked = isPortraitBlocked() || state.paused || motionLocked;
             updateLandmarksPlacement();
 
             // Atualização dos temporizadores de Buff Monster & Especial do Carro
@@ -5031,7 +5081,7 @@ body.platform-android:not(.mp98-playing) #portrait-warning,body.mp98-paused #por
 
                 // Neblina reduzida quando Monster Ultra White está ativo
                 const ultraWhiteActive = state.activeMonsterBuff && state.activeMonsterBuff.id === 'ultra_white';
-                scene.fog.density = ultraWhiteActive ? 0.008 : 0.019;
+                scene.fog.density = ghost.weather==='fog'?0.045:(ultraWhiteActive?0.008:0.019);rainSystem.visible=ghost.weather==='rain';
 
                 const camWorldPos = new THREE.Vector3();
                 camera.getWorldPosition(camWorldPos);

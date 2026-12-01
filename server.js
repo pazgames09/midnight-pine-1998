@@ -42,7 +42,7 @@ async function initDB(){
     session_created bigint NOT NULL DEFAULT 0, session_last bigint NOT NULL DEFAULT 0
   )`);
   await pool.query('CREATE INDEX IF NOT EXISTS mp98_rank_idx ON mp98_accounts (meters DESC, account_key ASC)');
-  await pool.query("ALTER TABLE mp98_accounts ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS banned boolean NOT NULL DEFAULT false");
+  await pool.query("ALTER TABLE mp98_accounts ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS banned boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS chat_muted_until bigint NOT NULL DEFAULT 0");
   await pool.query(`CREATE TABLE IF NOT EXISTS mp98_admin_audit (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL, action text NOT NULL, target text, detail jsonb NOT NULL DEFAULT '{}'::jsonb)`);
   // Explicit one-time provisioning: never promote an existing ordinary account by name.
   // Owner-authorized recovery via private Render environment. Never expose this as an HTTP endpoint.
@@ -122,10 +122,12 @@ async function leagueRoute(req,res,route){
       const me=sh?await pool.query(`SELECT 1+(SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND (b.meters>a.meters OR (b.meters=a.meters AND b.account_key<a.account_key))) AS position FROM mp98_accounts a WHERE a.session_hash=$1 AND a.session_expires>$2 AND NOT a.is_admin AND NOT a.banned`,[sh,Date.now()]):null;
       return json(res,200,{position:me?.rows[0]?Number(me.rows[0].position):null,players:r.rows.map((a,i)=>({position:i+1,username:a.username,meters:Number(a.meters),wins:Math.floor(Number(a.meters)/100000)}))});
     }
+    if(req.method==='GET'&&route==='live')return await liveRead(req,res,sh);
     if(req.method==='GET'&&route==='admin')return await adminRead(req,res,sh);
     if(req.method!=='POST')return json(res,405,{error:'Método não permitido.'});
     if(req.headers['sec-fetch-site']==='cross-site'||!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,403,{error:'Solicitação não permitida.'});
     if(req.headers.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return json(res,403,{error:'Origem não permitida.'});}catch(_){return json(res,403,{error:'Origem inválida.'});}}
+    if(route==='live')return await liveWrite(req,res,sh);
     if(route==='admin')return await adminWrite(req,res,sh);
     if(route==='login'||route==='register'){
       if(!allowedAttempt(req))return json(res,429,{error:'Muitas tentativas. Tente novamente em um minuto.'});
@@ -189,11 +191,12 @@ async function adminWrite(req,res,sh){
   if(!sh)return json(res,403,{error:'Acesso exclusivo do desenvolvedor.'});
   let b;try{b=await readBody(req);}catch(e){return json(res,400,{error:e.message});}
   const action=b.action, key=typeof b.username==='string'?b.username.toLowerCase().trim():'';
-  if(!['wallet','wins','ban','unban','kick','announce'].includes(action))return json(res,400,{error:'Ação inválida.'});
+  if(!['wallet','wins','km','ban','unban','kick','announce'].includes(action))return json(res,400,{error:'Ação inválida.'});
   if(action!=='announce'&&!/^[a-z0-9_]{3,20}$/.test(key))return json(res,400,{error:'Selecione um piloto.'});
   if(action==='wallet'&&(!Number.isFinite(b.value)||b.value<0||b.value>1e9))return json(res,400,{error:'Saldo inválido.'});
   if(action==='wins'&&(!Number.isSafeInteger(b.value)||b.value<0||b.value>100000))return json(res,400,{error:'Wins inválidas.'});
-  const announcement=typeof b.message==='string'?b.message.trim():'';
+  if(action==='km'&&(!Number.isFinite(b.value)||b.value<0||b.value>10000000))return json(res,400,{error:'Quilometragem inválida.'});
+   const announcement=typeof b.message==='string'?b.message.trim():'';
   if(action==='announce'&&(!announcement||announcement.length>180))return json(res,400,{error:'Mensagem de 1–180 caracteres.'});
   const c=await pool.connect();let committed=false;
   try{
@@ -207,7 +210,8 @@ async function adminWrite(req,res,sh){
       if(!a)return json(res,404,{error:'Piloto não encontrado ou protegido.'});
       if(action==='wallet'){detail={before:Number(a.wallet),after:b.value};await c.query('UPDATE mp98_accounts SET wallet=$1 WHERE account_key=$2',[Math.round(b.value*100)/100,key]);}
       if(action==='wins'){const meters=b.value*100000+Number(a.meters)%100000;detail={before:Number(a.meters),after:meters};await c.query('UPDATE mp98_accounts SET meters=$1 WHERE account_key=$2',[meters,key]);}
-      if(action==='ban'||action==='unban'){detail={before:a.banned,after:action==='ban'};await c.query('UPDATE mp98_accounts SET banned=$1 WHERE account_key=$2',[action==='ban',key]);}
+      if(action==='km'){const meters=Math.round(b.value*1000);detail={before:Number(a.meters),after:meters};await c.query('UPDATE mp98_accounts SET meters=$1 WHERE account_key=$2',[meters,key]);}
+       if(action==='ban'||action==='unban'){detail={before:a.banned,after:action==='ban'};await c.query('UPDATE mp98_accounts SET banned=$1 WHERE account_key=$2',[action==='ban',key]);}
       if(action!=='unban')await c.query('UPDATE mp98_accounts SET session_hash=NULL,session_expires=0 WHERE account_key=$1',[key]);
     }
     await c.query('INSERT INTO mp98_admin_audit(actor,action,target,detail) VALUES($1,$2,$3,$4::jsonb)',[admin.account_key,action,action==='announce'?null:key,JSON.stringify(detail)]);
@@ -217,6 +221,77 @@ async function adminWrite(req,res,sh){
     return json(res,200,{ok:true});
   }finally{let broken=false;if(!committed){try{await c.query('ROLLBACK');}catch(_){broken=true;}}c.release(broken);}
 }
+
+
+// GHOST PROTOCOL — all administrative controls target only virtual game state.
+const roomWorld = new Map();
+const recentChat = new Map();
+const chatThrottle = new Map();
+const liveThrottle = new Map();
+function liveClients(){return [...rooms.values()].flatMap(r=>[...r.values()]).filter(c=>c.ws.readyState===WebSocket.OPEN&&c.state);}
+async function getAdmin(sh){return sh&&(await pool.query('SELECT account_key FROM mp98_accounts WHERE session_hash=$1 AND session_expires>$2 AND is_admin AND NOT banned',[sh,Date.now()])).rows[0];}
+function liveView(c){const p=c.state;return {id:c.id,nick:p.nick,room:c.room,admin:p.admin,registered:!!c.accountKey,x:p.x,z:p.z,yaw:p.yaw,speed:p.speed,kmh:p.kmh,fuel:p.fuel,carIndex:p.carIndex,onFoot:p.onFoot,playing:p.playing,paused:p.paused,frozen:Date.now()<(c.frozenUntil||0),muted:Date.now()<(c.mutedUntil||0),lastUpdate:p.lastUpdate||0};}
+async function liveRead(req,res,sh){if(!await getAdmin(sh))return json(res,403,{error:'Acesso exclusivo do desenvolvedor.'});return json(res,200,{players:liveClients().map(liveView),rooms:[...rooms].map(([name,r])=>({name,count:r.size,limit:MAX_PLAYERS_PER_ROOM,...(roomWorld.get(name)||{})}))});}
+function moveClient(c,roomName){if(c.room===roomName)return true;const room=rooms.get(roomName);if(!room||room.size>=MAX_PLAYERS_PER_ROOM)return false;leaveRoom(c);c.room=roomName;getRoom(roomName).set(c.id,c);send(c.ws,{type:'joined',room:roomName,players:room.size,limit:MAX_PLAYERS_PER_ROOM,moved:true});send(c.ws,{type:'world',...(roomWorld.get(roomName)||{weather:'rain',hour:null})});broadcast(roomName,{type:'player_joined',player:c.state},c.id);return true;}
+function command(c,action,payload={}){send(c.ws,{type:'dev_control',action,...payload});}
+async function liveWrite(req,res,sh){
+ const admin=await getAdmin(sh);if(!admin)return json(res,403,{error:'Acesso exclusivo do desenvolvedor.'});
+ const now=Date.now();if(now-(liveThrottle.get(admin.account_key)||0)<450)return json(res,429,{error:'Aguarde um instante.'});liveThrottle.set(admin.account_key,now);
+ let b;try{b=await readBody(req);}catch(e){return json(res,400,{error:e.message});}
+ const action=b.action, cs=liveClients(), me=cs.find(c=>c.accountKey===admin.account_key&&c.authHash===sh&&c.state.admin), target=cs.find(c=>c.id===b.id), roomName=typeof b.room==='string'?b.room:'';
+ const valid=['tp','bring','freeze','unfreeze','refuel','kick_live','mute','unmute','jump','spectate','weather','time','infinite_fuel'];
+ if(!valid.includes(action))return json(res,400,{error:'Comando inválido.'});
+ const self=['tp','bring','jump','spectate','infinite_fuel'].includes(action), roomCmd=['weather','time','jump'].includes(action);
+ if(self&&(!me||!me.state.playing))return json(res,409,{error:'Entre no jogo e conecte sua conta ADM ao multiplayer primeiro.'});
+ if(roomCmd&&!rooms.has(roomName))return json(res,404,{error:'Sala não está ativa.'});
+ if(!roomCmd&&action!=='infinite_fuel'&&(!target||target===me||target.state.admin))return json(res,404,{error:'Selecione um piloto online (não ADM).'});
+ if(['tp','spectate','bring','freeze','refuel'].includes(action)&&!target.state.playing)return json(res,409,{error:'O piloto ainda não iniciou o jogo.'});
+ if(['tp','spectate','jump'].includes(action)){const dest=action==='jump'?roomName:target.room;if(me.room!==dest&&rooms.get(dest)?.size>=MAX_PLAYERS_PER_ROOM)return json(res,409,{error:'Sala lotada.'});}
+ if(action==='bring'&&target.room!==me.room)return json(res,409,{error:'Entre na mesma sala antes de trazer o piloto.'});
+ if(action==='weather'&&!['rain','clear','fog'].includes(b.value))return json(res,400,{error:'Clima inválido.'});
+ if(action==='infinite_fuel'&&typeof b.value!=='boolean')return json(res,400,{error:'Valor inválido.'});
+ if(action==='time'&&(!Number.isInteger(b.value)||b.value<0||b.value>23))return json(res,400,{error:'Hora inválida.'});
+ if(['mute','unmute'].includes(action)&&!target.accountKey)return json(res,400,{error:'Chat disponível apenas para contas cadastradas.'});
+ // Audit before dispatch. No passwords, IP addresses or unrelated device data.
+ await pool.query('INSERT INTO mp98_admin_audit(actor,action,target,detail) VALUES($1,$2,$3,$4::jsonb)',[admin.account_key,action,target?.state.nick||roomName||null,JSON.stringify({room:target?.room||roomName||null,value:['weather','time','infinite_fuel'].includes(action)?b.value??null:null})]);
+ if(action==='jump'||action==='tp'||action==='spectate'){
+   const dest=action==='jump'?roomName:target.room;if(!moveClient(me,dest))return json(res,409,{error:'Sala indisponível ou lotada.'});
+   if(action==='jump'){command(me,'stop_spectate');}
+   else {const p=target.state;command(me,'teleport',{x:p.x,z:p.z+6,yaw:p.yaw});if(action==='spectate')command(me,'spectate',{id:target.id});}
+ }else if(action==='bring'){command(target,'teleport',{x:me.state.x,z:me.state.z+6,yaw:me.state.yaw});}
+ else if(action==='freeze'){target.frozenUntil=now+30000;target.state.speed=0;target.state.kmh=0;command(target,'freeze',{seconds:30});}
+ else if(action==='unfreeze'){target.frozenUntil=0;command(target,'unfreeze');}
+ else if(action==='refuel'){command(target,'refuel');}
+ else if(action==='kick_live'){target.ws.close(4004,'Removido da sala pela moderação');}
+ else if(action==='mute'||action==='unmute'){const until=action==='mute'?now+600000:0;await pool.query('UPDATE mp98_accounts SET chat_muted_until=$1 WHERE account_key=$2 AND NOT is_admin',[until,target.accountKey]);target.mutedUntil=until;send(target.ws,{type:'chat_notice',message:until?'Chat silenciado por 10 minutos pela moderação.':'Chat liberado pela moderação.'});}
+ else if(action==='weather'||action==='time'){const w=roomWorld.get(roomName)||{weather:'rain',hour:null};if(action==='weather')w.weather=b.value;else w.hour=b.value;roomWorld.set(roomName,w);broadcast(roomName,{type:'world',weather:w.weather,hour:action==='time'?w.hour:null});}
+ else if(action==='infinite_fuel'){command(me,'infinite_fuel',{enabled:b.value===true});}
+ return json(res,200,{ok:true});
+}
+function chatNotice(c,message){send(c.ws,{type:'chat_notice',message});}
+async function chatMessage(c,msg){
+ if(!c.accountKey||!c.authHash||!c.room)return chatNotice(c,'Entre com uma conta para conversar.');
+ const text=typeof msg.message==='string'?msg.message.trim().replace(/[\u0000-\u001f\u007f]/g,' '):'';
+ if(!text||text.length>180)return chatNotice(c,'Use de 1 a 180 caracteres.');
+ // Only public in-game conversation; discourage external contact and personal data.
+ if(/https?:\/\/|www\.|wa\.me|discord\.gg|\b\S+@\S+\.\S+\b|(?:\d[\s().+-]*){8,}/i.test(text))return chatNotice(c,'Não compartilhe links, contatos ou dados pessoais no chat.');
+ const now=Date.now(), k=c.accountKey, old=chatThrottle.get(k)||{last:0,start:now,count:0};if(now-old.start>30000){old.start=now;old.count=0;}if(now-old.last<1500||old.count>=8)return chatNotice(c,'Envie mensagens mais devagar.');old.last=now;old.count++;chatThrottle.set(k,old);
+ const a=(await pool.query('SELECT username,is_admin,chat_muted_until FROM mp98_accounts WHERE account_key=$1 AND session_hash=$2 AND session_expires>$3 AND NOT banned',[k,c.authHash,now])).rows[0];
+ if(!a||!c.room||c.ws.readyState!==WebSocket.OPEN)return chatNotice(c,'Sessão indisponível. Entre novamente.');
+ c.mutedUntil=Number(a.chat_muted_until);if(c.mutedUntil>now)return chatNotice(c,'Chat temporariamente silenciado.');
+ const scope=msg.scope==='room'?'room':'global', entry={type:'chat',id:crypto.randomUUID(),nick:a.username,admin:a.is_admin===true,message:text,scope,room:c.room,at:now};
+ recentChat.set(entry.id,{entry,account:k,reporters:new Set()});while(recentChat.size>100)recentChat.delete(recentChat.keys().next().value);
+ for(const p of liveClients())if(p.accountKey&&(scope==='global'||p.room===c.room))send(p.ws,entry);
+}
+async function reportChat(c,msg){
+ if(!c.accountKey||!c.authHash||!c.room)return;
+ const r=recentChat.get(msg.id);if(!r||Date.now()-r.entry.at>600000||r.account===c.accountKey||(r.entry.scope==='room'&&r.entry.room!==c.room)||r.reporters.has(c.accountKey))return chatNotice(c,'Mensagem indisponível para denúncia.');
+ const now=Date.now();if(now-(c.lastReport||0)<10000)return chatNotice(c,'Aguarde antes de enviar outra denúncia.');c.lastReport=now;
+ const a=(await pool.query('SELECT account_key FROM mp98_accounts WHERE account_key=$1 AND session_hash=$2 AND session_expires>$3 AND NOT banned',[c.accountKey,c.authHash,now])).rows[0];if(!a)return;
+ r.reporters.add(c.accountKey);
+ await pool.query('INSERT INTO mp98_admin_audit(actor,action,target,detail) VALUES($1,$2,$3,$4::jsonb)',[c.accountKey,'chat_report',r.entry.nick,JSON.stringify({message:r.entry.message,room:r.entry.room,scope:r.entry.scope})]);chatNotice(c,'Denúncia registrada para a moderação.');
+}
+setInterval(()=>{const now=Date.now();for(const [k,v] of chatThrottle)if(now-v.start>60000)chatThrottle.delete(k);for(const [k,v] of recentChat)if(now-v.entry.at>600000)recentChat.delete(k);},60000).unref();
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
@@ -278,7 +353,7 @@ function leaveRoom(client) {
   if (room) {
     room.delete(client.id);
     broadcast(name, { type: 'leave', id: client.id });
-    if (room.size === 0) rooms.delete(name);
+    if (room.size === 0) {rooms.delete(name);roomWorld.delete(name);}
   }
   client.room = null;
 }
@@ -302,7 +377,7 @@ wss.on('connection', (ws, req) => {
       let account=null;
       if(sh){account=(await pool.query('SELECT account_key,username,is_admin,banned FROM mp98_accounts WHERE session_hash=$1 AND session_expires>$2',[sh,Date.now()])).rows[0];if(account?.banned){ws.close(4003,'Conta suspensa');return;}}
       if(ws.readyState!==WebSocket.OPEN)return;
-      client.accountKey=account?.account_key||null;
+      client.accountKey=account?.account_key||null;client.authHash=account?sh:null;client.frozenUntil=0;client.mutedUntil=0;
       const nick=account?.is_admin?'[DEV] ADM':account?account.username.slice(0,MAX_NICK_LENGTH):cleanText(msg.nick,'PILOTO',MAX_NICK_LENGTH);
       const safeNick=account?.is_admin?nick:(/adm|developer|\bdev\b/i.test(nick)?'PILOTO':nick);
       const roomName = cleanText(msg.room, 'PINHO1', MAX_ROOM_LENGTH).toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'PINHO1';
@@ -317,23 +392,27 @@ wss.on('connection', (ws, req) => {
         id: client.id,
         nick: safeNick, admin:account?.is_admin===true,
         carIndex: Math.round(finiteNumber(msg.carIndex, 0, 0, 100)),
-        x: 0, z: 0, yaw: 0, onFoot: false, speed: 0
+        x: 0, z: 0, yaw: 0, onFoot: false, speed: 0, kmh:0, fuel:0, playing:false, paused:false,lastUpdate:Date.now()
       };
       getRoom(roomName).set(client.id, client);
       send(ws, { type: 'joined', room: roomName, players: getRoom(roomName).size, limit: MAX_PLAYERS_PER_ROOM });
       broadcast(roomName, { type: 'player_joined', player: client.state }, client.id);
+       send(ws,{type:'world',...(roomWorld.get(roomName)||{weather:'rain',hour:null})});
       }catch(e){ws.close(1011,'Falha de autenticação');}finally{client.joining=false;}
       return;
     }
 
+    if(msg.type==='chat'||msg.type==='chat_report'){try{if(msg.type==='chat')await chatMessage(client,msg);else await reportChat(client,msg);}catch(e){chatNotice(client,'Chat indisponível. Tente novamente.');}return;}
     if (msg.type === 'update' && client.room && client.state) {
+      const now=Date.now();if(now-(client.lastUpdateAt||0)<25)return;client.lastUpdateAt=now;
+      if(now<(client.frozenUntil||0)){client.state.speed=0;client.state.kmh=0;client.state.lastUpdate=now;return;}
       Object.assign(client.state, {
         x: finiteNumber(msg.x),
         z: finiteNumber(msg.z),
         yaw: finiteNumber(msg.yaw, 0, -1000, 1000),
         carIndex: Math.round(finiteNumber(msg.carIndex, 0, 0, 100)),
         onFoot: Boolean(msg.onFoot),
-        speed: finiteNumber(msg.speed, 0, -10000, 10000)
+        speed: finiteNumber(msg.speed, 0, -10000, 10000), kmh:finiteNumber(msg.kmh,0,0,500),fuel:finiteNumber(msg.fuel,0,0,100),playing:msg.playing===true,paused:msg.paused===true,lastUpdate:now
       });
     }
   });

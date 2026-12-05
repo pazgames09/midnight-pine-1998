@@ -2,6 +2,7 @@
 
 const http = require('http');
 const fs = require('fs');
+const expedition=require('./expedition');
 const { prepareGame, serveGame, publishRoom } = require('./transport');
 const path = require('path');
 const crypto = require('crypto');
@@ -115,6 +116,34 @@ async function rotateSession(req,res,key,oldHash=null){
 }
 function allowedAttempt(req){const ip=req.socket.remoteAddress+'|'+String(req.headers['x-forwarded-for']||'').split(',').pop().trim();const now=Date.now();let a=attempts.get(ip);if(!a||now-a.start>60000){a={start:now,count:0};attempts.set(ip,a);}return ++a.count<=8;}
 const cleanup=setInterval(()=>{const now=Date.now();for(const [k,a] of attempts)if(now-a.start>60000)attempts.delete(k);},60000);cleanup.unref();
+const expeditionEnabled=process.env.EXPEDITION_ENABLED==='1';
+async function expeditionRoute(req,res,session){
+  if(!expeditionEnabled)return json(res,200,{enabled:false});
+  if(!session)return json(res,401,{error:'Entre com sua conta para acessar a expedição.'});
+  const row=(await pool.query('SELECT account_key FROM mp98_accounts WHERE session_hash=$1 AND session_expires>$2 AND NOT banned',
+    [session,Date.now()])).rows[0];
+  if(!row)return json(res,401,{error:'Sessão indisponível.'});
+  const key=row.account_key;
+  if(req.method==='GET')return json(res,200,{enabled:true,...await expedition.overview(pool,key)});
+  let body;try{body=await readBody(req);}catch(e){return json(res,400,{error:e.message});}
+  if(!body||typeof body!=='object')return json(res,400,{error:'Solicitação inválida.'});
+  if(body.action==='buy'){
+    const result=await expedition.purchase(pool,key,body.item);
+    return json(res,result.error?409:200,{enabled:true,...result});
+  }
+  const client=liveClients().find(c=>c.accountKey===key&&c.authHash===session);
+  if(!client)return json(res,409,{error:'Conecte sua conta a uma sala do servidor oficial.'});
+  if(client.claiming)return json(res,429,{error:'Aguarde a confirmação anterior.'});
+  const award=expedition.merit(client,body);
+  if(!award)return json(res,409,{error:'Percorra pelo menos 55 m na sala e aproxime-se do destino, ou conclua o comboio.'});
+  client.claiming=true;
+  try{
+    const granted=await expedition.claimAward(pool,key,award);
+    if(granted&&body.kind==='discovery')client.travelMeters=0;
+    return json(res,200,{enabled:true,awarded:granted?award.credits:0,...await expedition.overview(pool,key)});
+  }finally{client.claiming=false;}
+}
+
 async function leagueRoute(req,res,route){
   try{
     const sh=sessionHash(req);
@@ -128,11 +157,13 @@ async function leagueRoute(req,res,route){
       const me=sh?await pool.query(`SELECT 1+(SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND b.meters>a.meters) + (SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND b.meters=a.meters AND b.account_key<a.account_key) AS position FROM mp98_accounts a WHERE a.session_hash=$1 AND a.session_expires>$2 AND NOT a.is_admin AND NOT a.banned`,[sh,Date.now()]):null;
       return json(res,200,{position:me?.rows[0]?Number(me.rows[0].position):null,players:r.rows.map((a,i)=>({position:i+1,username:a.username,meters:Number(a.meters),wins:Math.floor(Number(a.meters)/100000)}))});
     }
+    if(req.method==='GET'&&route==='expedition')return await expeditionRoute(req,res,sh);
     if(req.method==='GET'&&route==='live')return await liveRead(req,res,sh);
     if(req.method==='GET'&&route==='admin')return await adminRead(req,res,sh);
     if(req.method!=='POST')return json(res,405,{error:'Método não permitido.'});
     if(req.headers['sec-fetch-site']==='cross-site'||!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,403,{error:'Solicitação não permitida.'});
     if(req.headers.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return json(res,403,{error:'Origem não permitida.'});}catch(_){return json(res,403,{error:'Origem inválida.'});}}
+    if(route==='expedition')return await expeditionRoute(req,res,sh);
     if(route==='live')return await liveWrite(req,res,sh);
     if(route==='admin')return await adminWrite(req,res,sh);
     if(route==='login'||route==='register'){
@@ -413,7 +444,7 @@ function checkConvoys() {
       const old=convoyEvents.get(key);
       if(!old||old.members!==members){convoyEvents.set(key,{start:anchor,members});continue;}
       if(old.start-anchor<450)continue;
-      for(const client of team)send(client.ws,{type:'convoy_complete',code,distance:450});
+      for(const client of team){client.convoyCompleted=true;send(client.ws,{type:'convoy_complete',code,distance:450});}
       convoyEvents.set(key,{start:anchor,members});
     }
   }
@@ -462,7 +493,7 @@ wss.on('connection', (ws, req) => {
       client.room=roomName;
       client.spatial=msg.protocol===4;
       client.lastRoomFrame=null;
-      client.lastUpdateAt=0;
+      client.lastUpdateAt=0;client.travelMeters=0;client.convoyCompleted=false;
       client.state = {
         id: client.id,
         nick: safeNick, admin:account?.is_admin===true,
@@ -492,8 +523,7 @@ wss.on('connection', (ws, req) => {
       const seconds=Math.max(.025,Math.min(2,(now-client.state.lastUpdate)/1000));
       const moved=Math.hypot(nextX-client.state.x,nextZ-client.state.z);
       const normal=client.state.playing&&msg.playing===true&&moved<=9+(msg.onFoot?10:140)*seconds;
-      if(normal)client.validatedMoves=(client.validatedMoves||0)+1;
-      else client.validatedMoves=0;
+      client.travelMeters=normal ? Math.min(1500,(client.travelMeters||0)+moved) : 0;
       client.lastMotionAccepted=normal;
       Object.assign(client.state, {
         x: nextX,

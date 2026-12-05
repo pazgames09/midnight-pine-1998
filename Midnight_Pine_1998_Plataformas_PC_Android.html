@@ -1281,7 +1281,10 @@ body.world-photo #world-gps{display:none}
 <div id="aw-panel" hidden role="dialog" aria-modal="true" aria-label="Terminal de campo"><div class="aw-sheet"><header><div><small>MP98 / INFINITE WORLD 4.0</small><h2>TERMINAL DE CAMPO</h2><p id="aw-status"></p></div><button id="aw-close" type="button">FECHAR [ESC]</button></header><p id="aw-notice" role="status"></p><div class="aw-grid"><section><h3>Mochila</h3><div id="aw-items"></div><h3>Fabricação</h3><div id="aw-craft"></div></section><section><h3>Frequência 1998</h3><label for="aw-tune">Sintonizar <span id="aw-frequency">98.0 MHz</span></label><input id="aw-tune" type="range" min="87" max="108" step="1" value="98"><p id="aw-transcript">FREQUÊNCIA 1998: Procure os arquivos onde o relógio parou.</p><h3>Investigação</h3><p id="aw-mission"></p><div id="aw-ending" hidden><button data-ending="signal" type="button">Transmitir o sinal</button> <button data-ending="silence" type="button">Encerrar o sinal</button></div><div id="aw-docs"></div><h3>Desempenho</h3><label for="aw-quality">Qualidade</label> <select id="aw-quality"><option value="low">Baixa · 30 FPS</option><option value="medium">Média · 45 FPS</option><option value="high">Alta · 60 FPS</option><option value="ultra">Ultra · 60 FPS</option></select><p><label><input type="checkbox" id="aw-adaptive"> Ajuste adaptativo</label></p><fieldset><legend>Câmera e personagem</legend>
 <label>Campo de visão <input id="world-fov" type="range" min="45" max="92" value="65"></label>
 <label>Jaqueta <input id="world-jacket" type="color" value="#697453"></label></fieldset>
-<fieldset id="world-graphics"><legend>Motor gráfico</legend>
+<fieldset id="world-expedition"><legend>Expedição online</legend>
+<p id="world-expedition-status">Entre com uma conta para consultar créditos e recompensas.</p>
+<button id="world-expedition-load">Consultar</button><button id="world-convoy-reward">Resgatar comboio</button>
+<div id="world-cosmetics"></div></fieldset><fieldset id="world-graphics"><legend>Motor gráfico</legend>
 <label><input id="world-shadows" type="checkbox" checked> Sombras</label>
 <label><input id="world-puddles" type="checkbox" checked> Poças</label>
 <label><input id="world-wind" type="checkbox" checked> Vento</label>
@@ -1297,7 +1300,8 @@ body.world-photo #world-gps{display:none}
         <section id="world-map" hidden role="dialog" aria-modal="true" aria-labelledby="world-map-title">
 <header><h2 id="world-map-title">Mapa da rodovia</h2><button class="retro-btn" id="world-map-close">Fechar</button></header>
 <canvas id="world-map-canvas" width="460" height="210" aria-label="Regiões e rodovia"></canvas>
-<div id="world-map-sites"></div><button class="retro-btn" id="world-gps-off">Limpar rota</button>
+<div id="world-map-sites"></div>
+<button class="retro-btn" id="world-discover" hidden>Registrar descoberta</button><button class="retro-btn" id="world-gps-off">Limpar rota</button>
 </section><output id="world-gps" hidden aria-live="off"></output>
 <div id="world-photo-controls" hidden><span>Arraste para orbitar</span><button id="world-photo-out" class="retro-btn">−</button><button id="world-photo-in" class="retro-btn">+</button><button id="world-photo-exit" class="retro-btn">Voltar ao jogo</button></div>
         <div id="cockpit-actions" hidden><button class="retro-btn" id="world-map-open">MAPA [M]</button><button class="retro-btn" id="world-signal">SETAS</button><button class="retro-btn" id="world-service">REVISÃO</button><button class="retro-btn" id="world-camera">CÂMERA [C]</button><button class="retro-btn" id="world-photo">FOTO [P]</button><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
@@ -5927,7 +5931,43 @@ const awakening = (()=>{
         const infiniteWorld=MP98Infinite.streaming(THREE,scene,awakening.graphics);
         const mapPanel=L('world-map'),mapSites=L('world-map-sites'),gpsOutput=L('world-gps');
         const mapCtx=L('world-map-canvas').getContext('2d');
-        let waypoint=null;
+        let waypoint=null, pendingDiscovery=null, expeditionBusy=false;
+        const expeditionStatus=L('world-expedition-status');
+        function displayExpedition(data){
+            const items=L('world-cosmetics');items.replaceChildren();
+            if(!data.enabled){expeditionStatus.textContent='Expedição online indisponível neste servidor.';return;}
+            expeditionStatus.textContent='Nível '+data.level+' · '+data.discoveries+' descoberta(s) · '+data.balance+' créditos de expedição'
+                +(data.awarded?' · +'+data.awarded+' recebidos':'');
+            for(const [id,item] of Object.entries(data.catalog)){
+                const button=document.createElement('button'), owned=data.owned.includes(id);
+                button.textContent=item.label+(owned?' · Equipar':' · '+item.cost+' créditos');
+                button.disabled=!owned&&data.balance<item.cost;
+                button.onclick=()=>{
+                    if(!owned){expeditionRequest({action:'buy',item:id});return;}
+                    const field=L({jacket:'world-jacket',paint:'world-paint',rims:'world-rims'}[item.slot]);
+                    field.value=item.color;field.dispatchEvent(new Event('input'));
+                };
+                items.append(button);
+            }
+        }
+        async function expeditionRequest(body){
+            if(expeditionBusy)return;
+            expeditionBusy=true;
+            try {
+                const data=await leagueAPI('expedition',body);
+                displayExpedition(data);
+                return data;
+            }catch(error){expeditionStatus.textContent=error.message;return {error:error.message};}
+            finally{expeditionBusy=false;}
+        }
+        L('world-expedition-load').onclick=()=>expeditionRequest();
+        L('world-convoy-reward').onclick=()=>expeditionRequest({kind:'convoy'});
+        L('world-discover').onclick=async()=>{
+            if(!pendingDiscovery)return;
+            const data=await expeditionRequest({kind:'discovery',index:pendingDiscovery.index});
+            if(data)showSubtitle(data.error||(data.awarded?'Descoberta registrada · +'+data.awarded+' créditos':data.enabled?'Descoberta já registrada':'Expedição indisponível'),3000);
+            closeMap();
+        };
         function playerCoordinates(){return state.onFoot?state.playerPos:{x:state.carX,z:-state.distanceZ};}
         function closeMap(){mapPanel.hidden=true;clearDrive();}
         function openMap(){
@@ -5938,6 +5978,8 @@ const awakening = (()=>{
         }
         function drawWorldMap(){
             const {x,z}=playerCoordinates(),places=infiniteWorld.nearby();
+            pendingDiscovery=places.find(place=>Math.hypot(place.x-x,place.z-z)<15);
+            L('world-discover').hidden=!(pendingDiscovery&&league.account&&radio.joined&&ownSocket());
             function select(place){waypoint=place;closeMap();refreshGps();}
             mapCtx.clearRect(0,0,460,210);mapCtx.fillStyle='#13282b';mapCtx.fillRect(0,0,460,210);
             mapCtx.fillStyle='#677877';mapCtx.fillRect(222,0,16,210);

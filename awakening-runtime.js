@@ -173,5 +173,5 @@ const awakening = (()=>{
       const next=lowSamples>=2&&level>0?level-1:goodSamples>=8&&level<order.indexOf(preferredQuality())?level+1:level;
       if(next!==level){lowSamples=goodSamples=0;qualityCooldown=now+6500;setQuality(order[next],false);}
     }}return true;}
-  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:()=>graphics.render(camera,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
+  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
 })();

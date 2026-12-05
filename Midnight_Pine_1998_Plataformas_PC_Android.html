@@ -1163,7 +1163,13 @@ body:not(.mp98-playing) #aw-bar,body.mp98-paused #aw-bar{visibility:hidden!impor
 #reborn-touch label{display:grid;gap:3px;flex:1;min-width:125px}
 @media(prefers-reduced-motion:reduce){#platform-picker::before,#platform-picker .landing-copy,#platform-picker .landing-action-panel,#pause-screen .menu-card,#aw-panel .aw-sheet{animation:none}}
 </style>
-</head>
+<style>
+#world-photo-controls{position:fixed;z-index:29;inset:auto 12px 12px auto;display:flex;align-items:center;gap:8px;color:#e5efef;background:#091420ca;padding:8px;border-radius:8px}
+#world-photo-controls[hidden]{display:none}
+body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-speed,#mobile-controls,#subtitle-box,#context-action-bar){visibility:hidden!important}
+#world-run[aria-pressed=true]{background:#205c54}
+#walk-dpad{grid-auto-rows:clamp(32px,6vh,44px)}
+</style></head>
 <body>
 
 <div id="platform-picker" role="dialog" aria-modal="true" aria-labelledby="platform-picker-title">
@@ -1264,7 +1270,10 @@ body:not(.mp98-playing) #aw-bar,body.mp98-paused #aw-bar{visibility:hidden!impor
     </div>
 
 <aside id="aw-bar" hidden aria-label="Sobrevivência"><div class="aw-vitals"><div class="aw-meter" id="aw-health">VIDA 100</div><div class="aw-meter" id="aw-hunger">FOME 100</div><div class="aw-meter" id="aw-thirst">SEDE 100</div><div class="aw-meter" id="aw-energy">ENERGIA 100</div></div><div id="aw-world" class="cockpit-extra"></div><canvas class="cockpit-extra" id="aw-map" width="180" height="76" aria-label="Mapa local"></canvas><div id="aw-target" class="cockpit-extra"></div><div class="cockpit-field-actions"><button id="aw-open" type="button" aria-label="Abrir mochila e rádio">▤ Mochila</button><button id="cockpit-map-toggle" type="button" aria-expanded="false" aria-label="Mostrar ou ocultar mapa e detalhes">⌖ Mapa</button></div><button id="aw-collect" type="button" hidden>INVESTIGAR [J]</button></aside></div><div id="aw-effect" aria-hidden="true"></div>
-<div id="aw-panel" hidden role="dialog" aria-modal="true" aria-label="Terminal de campo"><div class="aw-sheet"><header><div><small>MP98 / INFINITE WORLD 4.0</small><h2>TERMINAL DE CAMPO</h2><p id="aw-status"></p></div><button id="aw-close" type="button">FECHAR [ESC]</button></header><p id="aw-notice" role="status"></p><div class="aw-grid"><section><h3>Mochila</h3><div id="aw-items"></div><h3>Fabricação</h3><div id="aw-craft"></div></section><section><h3>Frequência 1998</h3><label for="aw-tune">Sintonizar <span id="aw-frequency">98.0 MHz</span></label><input id="aw-tune" type="range" min="87" max="108" step="1" value="98"><p id="aw-transcript">FREQUÊNCIA 1998: Procure os arquivos onde o relógio parou.</p><h3>Investigação</h3><p id="aw-mission"></p><div id="aw-ending" hidden><button data-ending="signal" type="button">Transmitir o sinal</button> <button data-ending="silence" type="button">Encerrar o sinal</button></div><div id="aw-docs"></div><h3>Desempenho</h3><label for="aw-quality">Qualidade</label> <select id="aw-quality"><option value="low">Baixa · 30 FPS</option><option value="medium">Média · 45 FPS</option><option value="high">Alta · 60 FPS</option><option value="ultra">Ultra · 60 FPS</option></select><p><label><input type="checkbox" id="aw-adaptive"> Ajuste adaptativo</label></p><fieldset id="world-graphics"><legend>Motor gráfico</legend>
+<div id="aw-panel" hidden role="dialog" aria-modal="true" aria-label="Terminal de campo"><div class="aw-sheet"><header><div><small>MP98 / INFINITE WORLD 4.0</small><h2>TERMINAL DE CAMPO</h2><p id="aw-status"></p></div><button id="aw-close" type="button">FECHAR [ESC]</button></header><p id="aw-notice" role="status"></p><div class="aw-grid"><section><h3>Mochila</h3><div id="aw-items"></div><h3>Fabricação</h3><div id="aw-craft"></div></section><section><h3>Frequência 1998</h3><label for="aw-tune">Sintonizar <span id="aw-frequency">98.0 MHz</span></label><input id="aw-tune" type="range" min="87" max="108" step="1" value="98"><p id="aw-transcript">FREQUÊNCIA 1998: Procure os arquivos onde o relógio parou.</p><h3>Investigação</h3><p id="aw-mission"></p><div id="aw-ending" hidden><button data-ending="signal" type="button">Transmitir o sinal</button> <button data-ending="silence" type="button">Encerrar o sinal</button></div><div id="aw-docs"></div><h3>Desempenho</h3><label for="aw-quality">Qualidade</label> <select id="aw-quality"><option value="low">Baixa · 30 FPS</option><option value="medium">Média · 45 FPS</option><option value="high">Alta · 60 FPS</option><option value="ultra">Ultra · 60 FPS</option></select><p><label><input type="checkbox" id="aw-adaptive"> Ajuste adaptativo</label></p><fieldset><legend>Câmera e personagem</legend>
+<label>Campo de visão <input id="world-fov" type="range" min="45" max="92" value="65"></label>
+<label>Jaqueta <input id="world-jacket" type="color" value="#697453"></label></fieldset>
+<fieldset id="world-graphics"><legend>Motor gráfico</legend>
 <label><input id="world-shadows" type="checkbox" checked> Sombras</label>
 <label><input id="world-puddles" type="checkbox" checked> Poças</label>
 <label><input id="world-wind" type="checkbox" checked> Vento</label>
@@ -1277,7 +1286,8 @@ body:not(.mp98-playing) #aw-bar,body.mp98-paused #aw-bar{visibility:hidden!impor
     <!-- Barra Superior Direita -->
     <div id="top-controls" aria-label="Comandos do veículo">
         <div class="cockpit-quick"><button class="retro-btn" id="btn-exit-enter">SAIR [E]</button><button class="retro-btn" id="btn-beam">FAROL [F]</button><button id="cockpit-actions-toggle" class="retro-btn" type="button" aria-expanded="false" aria-controls="cockpit-actions" aria-label="Mais comandos">•••</button><button class="retro-btn" id="btn-pause">II PAUSA</button></div>
-        <div id="cockpit-actions" hidden><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
+        <div id="world-photo-controls" hidden><span>Arraste para orbitar</span><button id="world-photo-out" class="retro-btn">−</button><button id="world-photo-in" class="retro-btn">+</button><button id="world-photo-exit" class="retro-btn">Voltar ao jogo</button></div>
+        <div id="cockpit-actions" hidden><button class="retro-btn" id="world-camera">CÂMERA [C]</button><button class="retro-btn" id="world-photo">FOTO [P]</button><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
     </div>
 
     <!-- Botão Contextual de Interação (Sair, Entrar no Carro, Geladeira Monster, Caixa, Conversar) -->
@@ -1305,6 +1315,8 @@ body:not(.mp98-playing) #aw-bar,body.mp98-paused #aw-bar{visibility:hidden!impor
             <button class="dpad-btn" id="w-left">◀</button>
             <button class="dpad-btn" id="w-down">▼</button>
             <button class="dpad-btn" id="w-right">▶</button>
+            <button class="dpad-btn" id="world-run" aria-pressed="false">CORRER</button>
+            <button class="dpad-btn" id="world-jump">PULAR</button>
         </div>
 
         <!-- Pedais e Poder Especial do Carro (Ocultos quando a pé) -->
@@ -4080,6 +4092,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             );
             state.walkYaw = state.carYaw;
             state.walkPitch = 0;
+            viewRig.stepOut();
 
             audio.playCarDoor(true);
             updateControlLayoutForMode();
@@ -4982,7 +4995,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 if(lastClockLabel!==label){lastClockLabel=label;L('hud-clock').textContent=label;}
             }
 
-            ghostFrame();const motionLocked=performance.now()<ghost.freezeUntil||!!ghost.spectate||!chatDialog.hidden;
+            ghostFrame();const motionLocked=viewRig.photo()||performance.now()<ghost.freezeUntil||!!ghost.spectate||!chatDialog.hidden;
             if(motionLocked){clearDrive();state.speed=0;}
             const blocked = isPortraitBlocked() || state.paused || motionLocked || awakening.isOpen();
             updateLandmarksPlacement();
@@ -5252,7 +5265,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                         contextBtn.onclick = null;
                     }
                 } else {
-                    const walkSpeed = 4.5*(state.activeMonsterBuff?.id==='mango_loco'?1.28:1)*awakening.movementFactor();
+                    const walkSpeed = (runPressed||runTouch?7:4.5)*(state.activeMonsterBuff?.id==='mango_loco'?1.28:1)*awakening.movementFactor();
                     let moveForward = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
                     let moveStrafe = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
 
@@ -5314,7 +5327,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                             state.playerPos.z = nextZ;
                         }
 
-                        state.stepTimer += dt * 9.5;
+                        state.stepTimer += dt * (runPressed||runTouch?13:9.5);
                         if (state.stepTimer >= Math.PI) {
                             state.stepTimer -= Math.PI;
                             const insideStore = (stationLocalX > 16.6 && stationLocalX < 25.0 && Math.abs(stationLocalZ) < 7.4) ||
@@ -5327,7 +5340,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     }
 
                     const headBob = Math.abs(Math.sin(state.stepTimer)) * (state.activeMonsterBuff?.id==='original'?.012:.045);
-                    camera.position.set(state.playerPos.x, state.playerPos.y + headBob, state.playerPos.z);
+                    camera.position.set(state.playerPos.x, state.playerPos.y + viewRig.height() + headBob, state.playerPos.z);
                     camera.rotation.order = 'YXZ';
                     camera.rotation.y = state.walkYaw;
                     camera.rotation.x = state.walkPitch;
@@ -5767,9 +5780,54 @@ const awakening = (()=>{
       const next=lowSamples>=2&&level>0?level-1:goodSamples>=8&&level<order.indexOf(preferredQuality())?level+1:level;
       if(next!==level){lowSamples=goodSamples=0;qualityCooldown=now+6500;setQuality(order[next],false);}
     }}return true;}
-  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:()=>graphics.render(camera,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
+  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
 })();
 
+        const cameraBlock=(x,z,y)=>awakening.collision(x,z) ||
+            (y<3.8 && x>16.4 && x<25.2 && Math.abs(z-gasStationGroup.position.z)<7.7) ||
+            (y<3.8 && x>11.2 && x<18.3 && Math.abs(z-miniMartGroup.position.z)<6) ||
+            (y<4 && x>11.2 && x<19.2 && Math.abs(z-cityGroup.position.z)<9.9);
+        const viewRig=MP98Infinite.cameraRig(THREE,camera,scene,state,cameraBlock);
+        let runPressed=false,runTouch=false,photoPointer=null;
+        const canUseView=()=>state.started&&!state.paused&&!awakening.isOpen()&&chatDialog.hidden&&
+            devDialog.hidden&&leagueDialog.hidden&&!state.registerOpen&&!state.npcModalOpen&&!state.fridgeOpen;
+        const switchView=()=>{if(canUseView()&&!viewRig.photo())showSubtitle(viewRig.cycle(),1700);};
+        function switchPhoto(active){
+            if(active&&!canUseView())return;
+            clearDrive();
+            viewRig.setPhoto(active);
+            document.body.classList.toggle('world-photo',active);
+            L('world-photo-controls').hidden=!active;
+            if(active&&document.pointerLockElement)document.exitPointerLock?.();
+        }
+        L('world-camera').onclick=switchView;
+        L('world-photo').onclick=()=>switchPhoto(true);
+        L('world-photo-exit').onclick=()=>switchPhoto(false);
+        L('world-photo-in').onclick=()=>viewRig.zoom(-.7);
+        L('world-photo-out').onclick=()=>viewRig.zoom(.7);
+        L('world-run').onclick=()=>{runTouch=!runTouch;L('world-run').setAttribute('aria-pressed',String(runTouch));};
+        L('world-jump').onclick=()=>{if(canUseView()&&!viewRig.photo())viewRig.jump();};
+        const viewOptions=L('world-fov'),jacket=L('world-jacket');
+        const storedFov=Number(localStorage.getItem('mp98.fov'));
+        if(storedFov>=45&&storedFov<=92)viewOptions.value=String(storedFov);
+        const coat=localStorage.getItem('mp98.jacket');
+        if(/^#[a-f0-9]{6}$/i.test(coat||''))jacket.value=coat;
+        viewRig.fov(Number(viewOptions.value));viewRig.actor.jacket.color.set(jacket.value);
+        viewOptions.oninput=()=>{viewRig.fov(Number(viewOptions.value));localStorage.setItem('mp98.fov',viewOptions.value);};
+        jacket.oninput=()=>{viewRig.actor.jacket.color.set(jacket.value);localStorage.setItem('mp98.jacket',jacket.value);};
+        window.addEventListener('blur',()=>{runPressed=false;photoPointer=null;});
+        window.addEventListener('keyup',event=>{if(event.key==='Shift'&&!event.shiftKey)runPressed=false;});
+        window.addEventListener('keydown',event=>{
+            if(viewRig.photo()&&event.code==='Escape'){event.stopImmediatePropagation();switchPhoto(false);return;}
+            if(!canUseView()||/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName)||event.repeat)return;
+            if(event.key==='Shift')runPressed=true;
+            if(event.code==='KeyC')switchView();
+            if(event.code==='KeyP')switchPhoto(!viewRig.photo());
+            if(event.code==='Space'&&state.onFoot&&!viewRig.photo()){event.preventDefault();viewRig.jump();}
+        },true);
+        canvas.addEventListener('pointerdown',event=>{if(viewRig.photo()){photoPointer=event.pointerId;canvas.setPointerCapture(event.pointerId);}});
+        canvas.addEventListener('pointermove',event=>{if(photoPointer===event.pointerId)viewRig.orbit(event.movementX,event.movementY);});
+        for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{photoPointer=null;});
         let previousGlass, previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
         const simulationStep=1/60;
         let simulationDebt=0, simulationTime=0;
@@ -5784,11 +5842,12 @@ const awakening = (()=>{
                     simulationTime+=simulationStep;
                     updateSimulation(simulationStep,simulationTime);
                     awakening.frame(simulationStep,simulationTime);
+                    viewRig.update(simulationStep);
                     simulationDebt-=simulationStep;
                 }
                 if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500))leagueRender();
                 if(awakening.shouldRender(now)){
-                    aeroView();awakening.draw();
+                    aeroView();awakening.draw(viewRig.active(dt,now*.001));
                     if(!state.started&&previewCtx&&now-previewLast>85){
                         previewLast=now;previewCtx.drawImage(canvas,0,0,426,240);
                     }

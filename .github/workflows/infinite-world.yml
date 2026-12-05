@@ -1,8 +1,8 @@
-name: Reborn tests and Android APK
+name: Infinite World tests and Android APK
 on:
   pull_request:
   push:
-    branches: [main, 'codex/reborn-3.0']
+    branches: [main, 'codex/infinite-world-4.0']
   workflow_dispatch:
 
 permissions:
@@ -46,6 +46,6 @@ jobs:
       - run: gradle -p android --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: midnight-pine-reborn-3.0-debug
+          name: midnight-pine-infinite-world-4.0-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

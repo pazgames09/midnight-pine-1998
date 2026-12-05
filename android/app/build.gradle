@@ -10,8 +10,8 @@ android {
         applicationId 'com.pazgames.midnightpine'
         minSdk 26
         targetSdk 34
-        versionCode 30000
-        versionName '3.0.0'
+        versionCode 40000
+        versionName '4.0.0'
     }
 
     sourceSets.main.assets.srcDir(layout.buildDirectory.dir('gameAssets'))
@@ -21,6 +21,7 @@ tasks.register('bundleGame', Sync) {
     from(rootProject.file('../Midnight_Pine_1998_Plataformas_PC_Android.html')) {
         rename { 'index.html' }
     }
+    from(rootProject.file('../infinite.js'))
     from(rootProject.file('../node_modules/three/build/three.min.js'))
     from(rootProject.file('../node_modules/three/LICENSE')) {
         rename { 'three-LICENSE.txt' }

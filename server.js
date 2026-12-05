@@ -2,6 +2,8 @@
 
 const http = require('http');
 const fs = require('fs');
+const expedition=require('./expedition');
+const { needsBootstrap, verifySchema } = require('./db/startup');
 const { prepareGame, serveGame, publishRoom } = require('./transport');
 const path = require('path');
 const crypto = require('crypto');
@@ -10,7 +12,8 @@ const { WebSocketServer, WebSocket } = require('ws');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
-const MAX_PLAYERS_PER_ROOM = 16;
+const MAX_PLAYERS_PER_ROOM = Math.trunc(Math.max(2,Math.min(64,Number(process.env.MAX_ROOM_PLAYERS)||16)));
+const MAX_CONNECTIONS = 512;
 const MAX_ROOM_LENGTH = 12;
 const MAX_NICK_LENGTH = 14;
 const GAME_FILE = path.join(__dirname, 'Midnight_Pine_1998_Plataformas_PC_Android.html');
@@ -35,6 +38,11 @@ const scrypt=promisify(crypto.scrypt);
 const dummySalt=crypto.randomBytes(16).toString('hex'), dummyHash=crypto.randomBytes(64);
 const tokenHash=t=>crypto.createHash('sha256').update(t).digest('hex');
 async function initDB(){
+  if (!needsBootstrap()) {
+    await verifySchema(pool, process.env.EXPEDITION_ENABLED === '1');
+    console.log('Road League: esquema PostgreSQL verificado em modo somente leitura.');
+    return;
+  }
   await pool.query(`CREATE TABLE IF NOT EXISTS mp98_accounts (
     account_key text PRIMARY KEY, username text NOT NULL, salt text NOT NULL, hash text NOT NULL,
     meters bigint NOT NULL DEFAULT 0 CHECK(meters>=0), wallet numeric(14,2) NOT NULL DEFAULT 65 CHECK(wallet>=0),
@@ -99,7 +107,7 @@ async function initDB(){
 }
 const GARAGE_PRICES=Object.freeze({teslaRoadster:12000,mclarenP1:8500,nissanR34:4500});
 const GARAGE_IDS=['teslaRoadster','mclarenP1','nissanR34'];
-function allowedCar(c,raw){const n=Math.round(finiteNumber(raw,0,0,7));return n<5||c.ownedCars?.includes(GARAGE_IDS[n-5])?n:0;}
+function allowedCar(c,raw){const n=Math.round(finiteNumber(raw,0,0,9));return n<5||n>=8||c.ownedCars?.includes(GARAGE_IDS[n-5])?n:0;}
 function accountView(a){const meters=Number(a.meters);return {username:a.username,meters,wallet:Number(a.wallet),wins:Math.floor(meters/100000),admin:a.is_admin===true,ownedCars:Array.isArray(a.owned_cars)?a.owned_cars:[]};}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}
 function readBody(req){return new Promise((resolve,reject)=>{let total=0,chunks=[];req.on('data',c=>{total+=c.length;if(total>4096){chunks=[];return;}chunks.push(c);});req.on('end',()=>{if(total>4096)return reject(new Error('Solicitação muito grande.'));try{const v=JSON.parse(Buffer.concat(chunks).toString());if(!v||typeof v!=='object'||Array.isArray(v))throw Error();resolve(v);}catch(_){reject(new Error('Dados inválidos.'));}});req.on('error',reject);});}
@@ -114,6 +122,34 @@ async function rotateSession(req,res,key,oldHash=null){
 }
 function allowedAttempt(req){const ip=req.socket.remoteAddress+'|'+String(req.headers['x-forwarded-for']||'').split(',').pop().trim();const now=Date.now();let a=attempts.get(ip);if(!a||now-a.start>60000){a={start:now,count:0};attempts.set(ip,a);}return ++a.count<=8;}
 const cleanup=setInterval(()=>{const now=Date.now();for(const [k,a] of attempts)if(now-a.start>60000)attempts.delete(k);},60000);cleanup.unref();
+const expeditionEnabled=process.env.EXPEDITION_ENABLED==='1';
+async function expeditionRoute(req,res,session){
+  if(!expeditionEnabled)return json(res,200,{enabled:false});
+  if(!session)return json(res,401,{error:'Entre com sua conta para acessar a expedição.'});
+  const row=(await pool.query('SELECT account_key FROM mp98_accounts WHERE session_hash=$1 AND session_expires>$2 AND NOT banned',
+    [session,Date.now()])).rows[0];
+  if(!row)return json(res,401,{error:'Sessão indisponível.'});
+  const key=row.account_key;
+  if(req.method==='GET')return json(res,200,{enabled:true,...await expedition.overview(pool,key)});
+  let body;try{body=await readBody(req);}catch(e){return json(res,400,{error:e.message});}
+  if(!body||typeof body!=='object')return json(res,400,{error:'Solicitação inválida.'});
+  if(body.action==='buy'){
+    const result=await expedition.purchase(pool,key,body.item);
+    return json(res,result.error?409:200,{enabled:true,...result});
+  }
+  const client=liveClients().find(c=>c.accountKey===key&&c.authHash===session);
+  if(!client)return json(res,409,{error:'Conecte sua conta a uma sala do servidor oficial.'});
+  if(client.claiming)return json(res,429,{error:'Aguarde a confirmação anterior.'});
+  const award=expedition.merit(client,body);
+  if(!award)return json(res,409,{error:'Percorra pelo menos 55 m na sala e aproxime-se do destino, ou conclua o comboio.'});
+  client.claiming=true;
+  try{
+    const granted=await expedition.claimAward(pool,key,award);
+    if(granted&&body.kind==='discovery')client.travelMeters=0;
+    return json(res,200,{enabled:true,awarded:granted?award.credits:0,...await expedition.overview(pool,key)});
+  }finally{client.claiming=false;}
+}
+
 async function leagueRoute(req,res,route){
   try{
     const sh=sessionHash(req);
@@ -127,11 +163,13 @@ async function leagueRoute(req,res,route){
       const me=sh?await pool.query(`SELECT 1+(SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND b.meters>a.meters) + (SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND b.meters=a.meters AND b.account_key<a.account_key) AS position FROM mp98_accounts a WHERE a.session_hash=$1 AND a.session_expires>$2 AND NOT a.is_admin AND NOT a.banned`,[sh,Date.now()]):null;
       return json(res,200,{position:me?.rows[0]?Number(me.rows[0].position):null,players:r.rows.map((a,i)=>({position:i+1,username:a.username,meters:Number(a.meters),wins:Math.floor(Number(a.meters)/100000)}))});
     }
+    if(req.method==='GET'&&route==='expedition')return await expeditionRoute(req,res,sh);
     if(req.method==='GET'&&route==='live')return await liveRead(req,res,sh);
     if(req.method==='GET'&&route==='admin')return await adminRead(req,res,sh);
     if(req.method!=='POST')return json(res,405,{error:'Método não permitido.'});
     if(req.headers['sec-fetch-site']==='cross-site'||!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,403,{error:'Solicitação não permitida.'});
     if(req.headers.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return json(res,403,{error:'Origem não permitida.'});}catch(_){return json(res,403,{error:'Origem inválida.'});}}
+    if(route==='expedition')return await expeditionRoute(req,res,sh);
     if(route==='live')return await liveWrite(req,res,sh);
     if(route==='admin')return await adminWrite(req,res,sh);
     if(route==='login'||route==='register'){
@@ -304,7 +342,7 @@ async function chatMessage(c,msg){
  const a=(await pool.query('SELECT username,is_admin,chat_muted_until FROM mp98_accounts WHERE account_key=$1 AND session_hash=$2 AND session_expires>$3 AND NOT banned',[k,c.authHash,now])).rows[0];
  if(!a||!c.room||c.ws.readyState!==WebSocket.OPEN)return chatNotice(c,'Sessão indisponível. Entre novamente.');
  c.mutedUntil=Number(a.chat_muted_until);if(c.mutedUntil>now)return chatNotice(c,'Chat temporariamente silenciado.');
- const scope=['room','near'].includes(msg.scope)?msg.scope:'global', entry={type:'chat',id:crypto.randomUUID(),nick:a.username,admin:a.is_admin===true,message:text,scope,room:c.room,at:now};
+ const scope=['room','near'].includes(msg.scope)?msg.scope:'global', entry={type:'chat',id:crypto.randomUUID(),nick:a.username,admin:a.is_admin===true,message:text,scope,room:scope==='global'?null:c.room,at:now};
  const recipients=new Set();for(const p of liveClients())if(p.accountKey&&(scope==='global'||(p.room===c.room&&(scope!=='near'||p===c||(p.state.playing&&c.state.playing&&Math.hypot(p.state.x-c.state.x,p.state.z-c.state.z)<=60))))){recipients.add(p.accountKey);send(p.ws,entry);}
  recentChat.set(entry.id,{entry,account:k,reporters:new Set(),recipients});while(recentChat.size>100)recentChat.delete(recentChat.keys().next().value);
 }
@@ -319,16 +357,23 @@ async function reportChat(c,msg){
 setInterval(()=>{const now=Date.now();for(const [k,v] of chatThrottle)if(now-v.start>60000)chatThrottle.delete(k);for(const [k,v] of recentChat)if(now-v.entry.at>600000)recentChat.delete(k);},60000).unref();
 
 const gamePage = prepareGame(fs.readFileSync(GAME_FILE));
+const infiniteScript = prepareGame(fs.readFileSync(path.join(__dirname, 'infinite.js')));
 const vendorFile = require.resolve('three/build/three.min.js');
 const vendorLicense = fs.readFileSync(require.resolve('three/LICENSE'), 'utf8');
 const vendor = prepareGame(Buffer.concat([Buffer.from('/*\n' + vendorLicense + '\n*/\n'), fs.readFileSync(vendorFile)]));
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
   if (pathname.startsWith('/api/league/')) { void leagueRoute(req,res,pathname.slice('/api/league/'.length)); return; }
+  if (pathname === '/api/rooms' && req.method==='GET') {
+    const publicRooms=[...rooms].filter(([name])=>!privateRooms.has(name)).slice(0,80)
+      .map(([name,room])=>({name,count:room.size,limit:MAX_PLAYERS_PER_ROOM}));
+    return json(res, 200, { rooms:publicRooms });
+  }
   if (pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('ok');
   }
+  if (pathname === '/infinite.js') return serveGame(req, res, infiniteScript, 'application/javascript; charset=utf-8');
   if (pathname === '/three.min.js') return serveGame(req, res, vendor, 'application/javascript; charset=utf-8');
   if (pathname === '/' || pathname === '/index.html') {
     return serveGame(req, res, gamePage);
@@ -339,6 +384,8 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, maxPayload: 8 * 1024, perMessageDeflate: false });
 const rooms = new Map();
+const privateRooms = new Map();
+const convoyEvents = new Map();
 let nextPlayerId = 1;
 
 function cleanText(value, fallback, maxLength) {
@@ -370,12 +417,51 @@ function leaveRoom(client) {
   if (room) {
     room.delete(client.id);
     broadcast(name, { type: 'leave', id: client.id });
-    if (room.size === 0) {rooms.delete(name);roomWorld.delete(name);}
+    if (room.size === 0) {rooms.delete(name);roomWorld.delete(name);privateRooms.delete(name);}
+    client.convoy=null;
   }
   client.room = null;
 }
 
+function roomKey(room, pass) { return crypto.createHash('sha256').update(room+'\0'+pass).digest(); }
+function convoyNotice(client) {
+  const code=client.convoy;
+  if(!code)return send(client.ws,{type:'convoy',code:'',count:0});
+  const room=rooms.get(client.room);
+  const members=[...room.values()].filter(peer=>peer.convoy===code);
+  for(const member of members)send(member.ws,{type:'convoy',code,count:members.length});
+}
+function checkConvoys() {
+  const active=new Set();
+  for(const [name,room] of rooms) {
+    const groups=new Map();
+    for(const client of room.values()){
+      if(!client.convoy||!client.lastMotionAccepted||Date.now()-client.state.lastUpdate>4500||!client.state.playing||client.state.paused||client.state.onFoot)continue;
+      if(!groups.has(client.convoy))groups.set(client.convoy,[]);
+      groups.get(client.convoy).push(client);
+    }
+    for(const [code,team] of groups){
+      const key=name+':'+code;
+      const span=Math.max(...team.map(c=>c.state.z))-Math.min(...team.map(c=>c.state.z));
+      if(team.length<2||span>95)continue;
+      const anchor=Math.max(...team.map(c=>c.state.z));
+      const members=team.map(c=>c.id).sort().join(',');
+      active.add(key);
+      const old=convoyEvents.get(key);
+      if(!old||old.members!==members||Math.abs(anchor-old.anchor)>155){convoyEvents.set(key,{start:anchor,anchor,members});continue;}
+      old.anchor=anchor;
+      if(old.start-anchor<450)continue;
+      for(const client of team){client.convoyCompleted=true;send(client.ws,{type:'convoy_complete',code,distance:450});}
+      convoyEvents.set(key,{start:anchor,anchor,members});
+    }
+  }
+  for(const key of convoyEvents.keys())if(!active.has(key))convoyEvents.delete(key);
+}
+const convoyTimer=setInterval(checkConvoys,1000);
+convoyTimer.unref();
+
 wss.on('connection', (ws, req) => {
+  if (wss.clients.size>MAX_CONNECTIONS) {ws.close(1013,'Servidor ocupado');return;}
   const client = { id: String(nextPlayerId++), ws, room: null, state: null, alive: true, accountKey:null, joining:false };
   let sameOrigin=true;
   if(req.headers.origin){try{sameOrigin=new URL(req.headers.origin).host===req.headers.host;}catch(_){sameOrigin=false;}}
@@ -383,12 +469,16 @@ wss.on('connection', (ws, req) => {
 
   ws.on('pong', () => { client.alive = true; });
   ws.on('message', async (buffer) => {
+    const received=Date.now();
+    if(!client.rate||received-client.rate.start>=1000)client.rate={start:received,count:0};
+    if(++client.rate.count>80){ws.close(1008,'Limite de mensagens');return;}
     let msg;
     try { msg = JSON.parse(buffer.toString()); } catch { return; }
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'join') {
-      if(client.joining)return;client.joining=true;
+      if(client.joining||received-(client.lastJoin||0)<1000)return;
+      client.lastJoin=received;client.joining=true;
       try{
       const sh=sameOrigin?sessionHash(req):null;
       let account=null;
@@ -399,13 +489,18 @@ wss.on('connection', (ws, req) => {
       const safeNick=account?.is_admin?nick:(/adm|developer|\bdev\b/i.test(nick)?'PILOTO':nick);
       const roomName = cleanText(msg.room, 'PINHO1', MAX_ROOM_LENGTH).toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'PINHO1';
       const existing = rooms.get(roomName);
-      if (existing && existing.size >= MAX_PLAYERS_PER_ROOM && !existing.has(client.id)) {
-        send(ws, { type: 'room_full', limit: MAX_PLAYERS_PER_ROOM });
-        return;
-      }
-      leaveRoom(client);
-      client.room = roomName;
-      client.lastRoomFrame = null;
+      const pass=typeof msg.pass==='string'?msg.pass:'';
+      if(pass&&(pass.length<8||pass.length>64))return send(ws,{type:'room_denied',message:'Use 8 a 64 caracteres na frase da sala.'});
+      const roomSecret=privateRooms.get(roomName);
+      if(roomSecret&&!crypto.timingSafeEqual(roomSecret,roomKey(roomName,pass)))return send(ws,{type:'room_denied',message:'Frase da sala incorreta.'});
+      if(existing&&!roomSecret&&pass)return send(ws,{type:'room_denied',message:'O código já pertence a uma sala pública.'});
+      if(existing&&existing.size>=MAX_PLAYERS_PER_ROOM&&!existing.has(client.id))return send(ws,{type:'room_full',limit:MAX_PLAYERS_PER_ROOM});
+      if(client.room!==roomName)leaveRoom(client);
+      if(!existing&&pass)privateRooms.set(roomName,roomKey(roomName,pass));
+      client.room=roomName;
+      client.spatial=msg.protocol===4;
+      client.lastRoomFrame=null;
+      client.lastUpdateAt=0;client.travelMeters=0;client.convoyCompleted=false;
       client.state = {
         id: client.id,
         nick: safeNick, admin:account?.is_admin===true,
@@ -413,7 +508,7 @@ wss.on('connection', (ws, req) => {
         x: 0, y:0, z: 0, yaw: 0, onFoot: false, speed: 0, kmh:0, fuel:0, playing:false, paused:false,lastUpdate:Date.now()
       };
       getRoom(roomName).set(client.id, client);
-      send(ws, { type: 'joined', room: roomName, players: getRoom(roomName).size, limit: MAX_PLAYERS_PER_ROOM });
+      send(ws, { type: 'joined', room: roomName, players: getRoom(roomName).size, limit: MAX_PLAYERS_PER_ROOM, protocol:4 });
       broadcast(roomName, { type: 'player_joined', player: client.state }, client.id);
        send(ws,{type:'world',...(roomWorld.get(roomName)||{weather:'rain',hour:null})});
       }catch(e){ws.close(1011,'Falha de autenticação');}finally{client.joining=false;}
@@ -421,17 +516,33 @@ wss.on('connection', (ws, req) => {
     }
 
     if(msg.type==='chat'||msg.type==='chat_report'){try{if(msg.type==='chat')await chatMessage(client,msg);else await reportChat(client,msg);}catch(e){chatNotice(client,'Chat indisponível. Tente novamente.');}return;}
+    if(msg.type==='ping'){send(ws,{type:'pong',stamp:typeof msg.stamp==='number'?msg.stamp:0});return;}
+    if(msg.type==='convoy'&&client.room){
+      if(received-(client.lastConvoy||0)<2500)return;
+      client.lastConvoy=received;
+      client.convoy=typeof msg.code==='string'&&/^[A-Z0-9-]{3,12}$/.test(msg.code)?msg.code:null;
+      convoyNotice(client);return;
+    }
     if (msg.type === 'update' && client.room && client.state) {
       const now=Date.now();if(now-(client.lastUpdateAt||0)<25)return;client.lastUpdateAt=now;
       if(now<(client.frozenUntil||0)){client.state.speed=0;client.state.kmh=0;client.state.lastUpdate=now;return;}
+      const nextX=finiteNumber(msg.x),nextZ=finiteNumber(msg.z), car=allowedCar(client,msg.carIndex);
+      const seconds=Math.max(.025,Math.min(2,(now-client.state.lastUpdate)/1000));
+      const moved=Math.hypot(nextX-client.state.x,nextZ-client.state.z);
+      const normal=client.state.playing&&msg.playing===true&&moved<=9+(msg.onFoot?10:140)*seconds;
+      client.travelMeters=normal ? Math.min(1500,(client.travelMeters||0)+moved) : 0;
+      client.lastMotionAccepted=normal;
       Object.assign(client.state, {
-        x: finiteNumber(msg.x),
-        y: allowedCar(client,msg.carIndex)===5&&!msg.onFoot?finiteNumber(msg.y,0,0,4.5):0,
-        z: finiteNumber(msg.z),
+        x: nextX,
+        y: msg.onFoot?finiteNumber(msg.y,0,0,1.5):car===5?finiteNumber(msg.y,0,0,4.5):0,
+        gait: msg.onFoot?finiteNumber(msg.gait,0,0,1):0,
+        brake: msg.brake===true,
+        signal: [-1,1].includes(msg.signal)?msg.signal:0,
+        z: nextZ,
         yaw: finiteNumber(msg.yaw, 0, -1000, 1000),
-        carIndex: allowedCar(client,msg.carIndex),
+        carIndex: car,
         onFoot: Boolean(msg.onFoot),
-        speed: finiteNumber(msg.speed, 0, -10000, 10000), kmh:finiteNumber(msg.kmh,0,0,500),fuel:finiteNumber(msg.fuel,0,0,100),playing:msg.playing===true,paused:msg.paused===true,lastUpdate:now
+        speed: finiteNumber(msg.speed, 0, 0, 145), kmh:finiteNumber(msg.kmh,0,0,500),fuel:finiteNumber(msg.fuel,0,0,100),playing:msg.playing===true,paused:msg.paused===true,lastUpdate:now
       });
     }
   });

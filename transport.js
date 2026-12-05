@@ -31,19 +31,40 @@ function serveGame(req, res, page, contentType = 'text/html; charset=utf-8') {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+const CELL = 256;
+
 function publishRoom(room, openState) {
   const players = [];
+  const cells = new Map();
+  const cellOf = state => Math.floor(state.z / CELL);
   for (const { state } of room.values()) {
     if (!state) continue;
     const { lastUpdate, ...player } = state;
     players.push(player);
+    const cell = cellOf(state);
+    if (!cells.has(cell)) cells.set(cell, []);
+    cells.get(cell).push(player);
   }
-  const frame = JSON.stringify({ type: 'state', players });
+  let globalFrame;
+  const frames = new Map();
   for (const client of room.values()) {
-    if (client.ws.readyState !== openState || client.ws.bufferedAmount > 16384 || client.lastRoomFrame === frame) continue;
+    if (client.ws.readyState !== openState || client.ws.bufferedAmount > 16384) continue;
+    let frame;
+    if (!client.spatial || client.state.admin) {
+      globalFrame ??= JSON.stringify({ type: 'state', players });
+      frame = globalFrame;
+    } else {
+      const cell = cellOf(client.state);
+      if (!frames.has(cell)) {
+        const visible = [cell - 1, cell, cell + 1].flatMap(key => cells.get(key) || []);
+        frames.set(cell, JSON.stringify({ type: 'state', scoped: true, total: players.length, players: visible }));
+      }
+      frame = frames.get(cell);
+    }
+    if (client.lastRoomFrame === frame) continue;
     client.ws.send(frame);
     client.lastRoomFrame = frame;
   }
 }
 
-module.exports = { prepareGame, serveGame, publishRoom };
+module.exports = { prepareGame, serveGame, publishRoom, CELL };

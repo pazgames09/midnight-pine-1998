@@ -209,6 +209,7 @@
       const chosen = mode();
       if (!photo && (!state.started || chosen === 'eye' || chosen === 'cabin')) {
         initialized = '';
+        if(state.onFoot&&original.fov!==wideFov){original.fov=wideFov;original.updateProjectionMatrix();}
         return original;
       }
       const heading = state.onFoot ? state.walkYaw : state.carYaw;
@@ -257,6 +258,7 @@
       setPhoto(value) { photo=value; yaw=.65; pitch=.3; distance=6; },
       orbit(dx, dy) { yaw-=dx*.008; pitch=Math.max(.05,Math.min(1.24,pitch+dy*.008)); },
       zoom(delta) { distance=Math.max(2.4,Math.min(13,distance+delta)); },
+      baseFov:()=>wideFov,
       fov(value) { wideFov=Math.max(45,Math.min(92,value)); },
       stepOut() { transition=1; oldX=oldZ=undefined; },
       jump() { if(state.onFoot && jumpHeight===0 && velocity===0)velocity=4.8; }
@@ -441,5 +443,25 @@
     return {update};
   }
 
-  return { graphics, character, cameraRig, region, streaming, ambientTraffic, REGION_LENGTH };
+  function telemetry(capacity = 180) {
+    const frame = new Float32Array(capacity), draws = new Float32Array(capacity);
+    let cursor=0, size=0, previous=0;
+    return {
+      push(now, drawMs) {
+        if(previous && now-previous<400){
+          frame[cursor]=now-previous;draws[cursor]=drawMs;
+          cursor=(cursor+1)%capacity;size=Math.min(capacity,size+1);
+        } else if(previous) {cursor=0;size=0;}
+        previous=now;
+      },
+      summary() {
+        if(!size)return null;
+        const frameSamples=frame.slice(0,size).sort();
+        const drawSamples=draws.slice(0,size).sort();
+        const quantile=(array,p)=>array[Math.max(0,Math.ceil(array.length*p)-1)];
+        return {fps:1000*size/frameSamples.reduce((sum,ms)=>sum+ms,0),frame95:quantile(frameSamples,.95),draw95:quantile(drawSamples,.95)};
+      }
+    };
+  }
+  return { graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
 });

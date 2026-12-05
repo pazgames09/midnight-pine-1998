@@ -336,7 +336,7 @@ async function chatMessage(c,msg){
  const a=(await pool.query('SELECT username,is_admin,chat_muted_until FROM mp98_accounts WHERE account_key=$1 AND session_hash=$2 AND session_expires>$3 AND NOT banned',[k,c.authHash,now])).rows[0];
  if(!a||!c.room||c.ws.readyState!==WebSocket.OPEN)return chatNotice(c,'Sessão indisponível. Entre novamente.');
  c.mutedUntil=Number(a.chat_muted_until);if(c.mutedUntil>now)return chatNotice(c,'Chat temporariamente silenciado.');
- const scope=['room','near'].includes(msg.scope)?msg.scope:'global', entry={type:'chat',id:crypto.randomUUID(),nick:a.username,admin:a.is_admin===true,message:text,scope,room:c.room,at:now};
+ const scope=['room','near'].includes(msg.scope)?msg.scope:'global', entry={type:'chat',id:crypto.randomUUID(),nick:a.username,admin:a.is_admin===true,message:text,scope,room:scope==='global'?null:c.room,at:now};
  const recipients=new Set();for(const p of liveClients())if(p.accountKey&&(scope==='global'||(p.room===c.room&&(scope!=='near'||p===c||(p.state.playing&&c.state.playing&&Math.hypot(p.state.x-c.state.x,p.state.z-c.state.z)<=60))))){recipients.add(p.accountKey);send(p.ws,entry);}
  recentChat.set(entry.id,{entry,account:k,reporters:new Set(),recipients});while(recentChat.size>100)recentChat.delete(recentChat.keys().next().value);
 }

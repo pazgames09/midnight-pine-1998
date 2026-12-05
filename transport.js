@@ -9,9 +9,9 @@ function prepareGame(html) {
   return { html, gzip, etag: 'W/"' + hash + '"' };
 }
 
-function serveGame(req, res, page) {
+function serveGame(req, res, page, contentType = 'text/html; charset=utf-8') {
   const headers = {
-    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Type': contentType,
     'Cache-Control': 'no-cache',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',

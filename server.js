@@ -319,6 +319,8 @@ async function reportChat(c,msg){
 setInterval(()=>{const now=Date.now();for(const [k,v] of chatThrottle)if(now-v.start>60000)chatThrottle.delete(k);for(const [k,v] of recentChat)if(now-v.entry.at>600000)recentChat.delete(k);},60000).unref();
 
 const gamePage = prepareGame(fs.readFileSync(GAME_FILE));
+const vendorFile = require.resolve('three/build/three.min.js');
+const vendor = prepareGame(fs.readFileSync(vendorFile));
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
   if (pathname.startsWith('/api/league/')) { void leagueRoute(req,res,pathname.slice('/api/league/'.length)); return; }
@@ -326,6 +328,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('ok');
   }
+  if (pathname === '/three.min.js') return serveGame(req, res, vendor, 'application/javascript; charset=utf-8');
   if (pathname === '/' || pathname === '/index.html') {
     return serveGame(req, res, gamePage);
   }

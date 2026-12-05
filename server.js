@@ -2,6 +2,7 @@
 
 const http = require('http');
 const fs = require('fs');
+const { prepareGame, serveGame, publishRoom } = require('./transport');
 const path = require('path');
 const crypto = require('crypto');
 const { promisify } = require('util');
@@ -123,7 +124,7 @@ async function leagueRoute(req,res,route){
     }
     if(req.method==='GET'&&route==='ranking'){
       const r=await pool.query('SELECT username,meters FROM mp98_accounts WHERE NOT is_admin AND NOT banned ORDER BY meters DESC, account_key ASC LIMIT 50');
-      const me=sh?await pool.query(`SELECT 1+(SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND (b.meters>a.meters OR (b.meters=a.meters AND b.account_key<a.account_key))) AS position FROM mp98_accounts a WHERE a.session_hash=$1 AND a.session_expires>$2 AND NOT a.is_admin AND NOT a.banned`,[sh,Date.now()]):null;
+      const me=sh?await pool.query(`SELECT 1+(SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND b.meters>a.meters) + (SELECT count(*) FROM mp98_accounts b WHERE NOT b.is_admin AND NOT b.banned AND b.meters=a.meters AND b.account_key<a.account_key) AS position FROM mp98_accounts a WHERE a.session_hash=$1 AND a.session_expires>$2 AND NOT a.is_admin AND NOT a.banned`,[sh,Date.now()]):null;
       return json(res,200,{position:me?.rows[0]?Number(me.rows[0].position):null,players:r.rows.map((a,i)=>({position:i+1,username:a.username,meters:Number(a.meters),wins:Math.floor(Number(a.meters)/100000)}))});
     }
     if(req.method==='GET'&&route==='live')return await liveRead(req,res,sh);
@@ -256,7 +257,7 @@ function liveClients(){return [...rooms.values()].flatMap(r=>[...r.values()]).fi
 async function getAdmin(sh){return sh&&(await pool.query('SELECT account_key FROM mp98_accounts WHERE session_hash=$1 AND session_expires>$2 AND is_admin AND NOT banned',[sh,Date.now()])).rows[0];}
 function liveView(c){const p=c.state;return {id:c.id,nick:p.nick,room:c.room,admin:p.admin,registered:!!c.accountKey,x:p.x,z:p.z,yaw:p.yaw,speed:p.speed,kmh:p.kmh,fuel:p.fuel,carIndex:p.carIndex,onFoot:p.onFoot,playing:p.playing,paused:p.paused,frozen:Date.now()<(c.frozenUntil||0),muted:Date.now()<(c.mutedUntil||0),lastUpdate:p.lastUpdate||0};}
 async function liveRead(req,res,sh){if(!await getAdmin(sh))return json(res,403,{error:'Acesso exclusivo do desenvolvedor.'});return json(res,200,{players:liveClients().map(liveView),rooms:[...rooms].map(([name,r])=>({name,count:r.size,limit:MAX_PLAYERS_PER_ROOM,...(roomWorld.get(name)||{})}))});}
-function moveClient(c,roomName){if(c.room===roomName)return true;const room=rooms.get(roomName);if(!room||room.size>=MAX_PLAYERS_PER_ROOM)return false;leaveRoom(c);c.room=roomName;getRoom(roomName).set(c.id,c);send(c.ws,{type:'joined',room:roomName,players:room.size,limit:MAX_PLAYERS_PER_ROOM,moved:true});send(c.ws,{type:'world',...(roomWorld.get(roomName)||{weather:'rain',hour:null})});broadcast(roomName,{type:'player_joined',player:c.state},c.id);return true;}
+function moveClient(c,roomName){if(c.room===roomName)return true;const room=rooms.get(roomName);if(!room||room.size>=MAX_PLAYERS_PER_ROOM)return false;leaveRoom(c);c.room=roomName;c.lastRoomFrame=null;getRoom(roomName).set(c.id,c);send(c.ws,{type:'joined',room:roomName,players:room.size,limit:MAX_PLAYERS_PER_ROOM,moved:true});send(c.ws,{type:'world',...(roomWorld.get(roomName)||{weather:'rain',hour:null})});broadcast(roomName,{type:'player_joined',player:c.state},c.id);return true;}
 function command(c,action,payload={}){send(c.ws,{type:'dev_control',action,...payload});}
 async function liveWrite(req,res,sh){
  const admin=await getAdmin(sh);if(!admin)return json(res,403,{error:'Acesso exclusivo do desenvolvedor.'});
@@ -317,6 +318,10 @@ async function reportChat(c,msg){
 }
 setInterval(()=>{const now=Date.now();for(const [k,v] of chatThrottle)if(now-v.start>60000)chatThrottle.delete(k);for(const [k,v] of recentChat)if(now-v.entry.at>600000)recentChat.delete(k);},60000).unref();
 
+const gamePage = prepareGame(fs.readFileSync(GAME_FILE));
+const vendorFile = require.resolve('three/build/three.min.js');
+const vendorLicense = fs.readFileSync(require.resolve('three/LICENSE'), 'utf8');
+const vendor = prepareGame(Buffer.concat([Buffer.from('/*\n' + vendorLicense + '\n*/\n'), fs.readFileSync(vendorFile)]));
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
   if (pathname.startsWith('/api/league/')) { void leagueRoute(req,res,pathname.slice('/api/league/'.length)); return; }
@@ -324,21 +329,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('ok');
   }
+  if (pathname === '/three.min.js') return serveGame(req, res, vendor, 'application/javascript; charset=utf-8');
   if (pathname === '/' || pathname === '/index.html') {
-    fs.readFile(GAME_FILE, (err, html) => {
-      if (err) {
-        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        return res.end('Não foi possível carregar o arquivo do jogo.');
-      }
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'strict-origin-when-cross-origin'
-      });
-      res.end(html);
-    });
-    return;
+    return serveGame(req, res, gamePage);
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Não encontrado');
@@ -412,6 +405,7 @@ wss.on('connection', (ws, req) => {
       }
       leaveRoom(client);
       client.room = roomName;
+      client.lastRoomFrame = null;
       client.state = {
         id: client.id,
         nick: safeNick, admin:account?.is_admin===true,
@@ -458,9 +452,8 @@ wss.on('connection', ws => { ws.isAlive = true; ws.on('pong', () => { ws.isAlive
 
 // Consolidated room state at 20 updates per second.
 const syncTimer = setInterval(() => {
-  for (const [roomName, room] of rooms) {
-    const players = Array.from(room.values(), client => client.state).filter(Boolean);
-    broadcast(roomName, { type: 'state', players });
+  for (const room of rooms.values()) {
+    publishRoom(room, WebSocket.OPEN);
   }
 }, 50);
 

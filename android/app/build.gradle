@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+android {
+    namespace 'com.pazgames.midnightpine'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.pazgames.midnightpine'
+        minSdk 26
+        targetSdk 34
+        versionCode 30000
+        versionName '3.0.0'
+    }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('gameAssets'))
+}
+
+tasks.register('bundleGame', Sync) {
+    from(rootProject.file('../Midnight_Pine_1998_Plataformas_PC_Android.html')) {
+        rename { 'index.html' }
+    }
+    from(rootProject.file('../node_modules/three/build/three.min.js'))
+    from(rootProject.file('../node_modules/three/LICENSE')) {
+        rename { 'three-LICENSE.txt' }
+    }
+    into(layout.buildDirectory.dir('gameAssets'))
+}
+
+tasks.named('preBuild') {
+    dependsOn(tasks.named('bundleGame'))
+}

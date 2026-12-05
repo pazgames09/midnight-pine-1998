@@ -1,23 +1,41 @@
-# Midnight Pine 1998 — Render
+# Midnight Pine 1998 · Reborn 3.0
 
-## Publicar
-1. Extraia este ZIP.
-2. Envie o conteúdo da pasta para um repositório GitHub (os arquivos `server/` originais podem permanecer, mas não são usados na implantação nova).
-3. No Render, escolha **New + → Blueprint** e conecte o repositório que contém `render.yaml`.
-4. O Render criará o serviço `midnight-pine-1998`. Aguarde o deploy ficar Live.
-5. Abra `https://SEU-SERVICO.onrender.com/` para carregar o jogo.
+Desenvolvido pela PazGames.
 
-## Multiplayer
-- No menu do jogo, informe um apelido e o mesmo código de sala para os amigos.
-- O campo de endereço do servidor pode ficar vazio: o jogo usa automaticamente o mesmo domínio, com `wss://` quando publicado em HTTPS.
-- Se preferir preencher manualmente, use `wss://SEU-SERVICO.onrender.com`.
-- O servidor permite até 16 jogadores por sala nesta configuração.
+## Web no Render
 
-## Teste
-- `https://SEU-SERVICO.onrender.com/healthz` deve responder `ok`.
-- Abra o jogo em dois navegadores/dispositivos, conecte ambos com o mesmo código de sala e inicie a partida.
+O blueprint usa Node.js, `npm start` e `/healthz`. Configure
+`DATABASE_URL` no painel do Render com a conexão PostgreSQL do Neon.
+Use um serviço de homologação e um banco separado para testar esta branch.
+O processo usa o mesmo esquema da versão anterior e verifica as tabelas
+na inicialização. O Three.js é servido pela própria aplicação.
 
-## Observações
-- Salas e jogadores ficam em memória; reiniciar o serviço encerra as sessões. Não há persistência de contas/progresso nesta versão.
-- O plano gratuito do Render pode suspender o serviço após inatividade; a primeira abertura pode demorar enquanto ele inicia.
-- A sincronização atual envia posição, rotação, estado a pé/veículo, velocidade e modelo selecionado. Não é um servidor autoritativo contra trapaças.
+Para jogar em grupo, use a mesma origem HTTPS e o mesmo código de sala.
+O endereço WebSocket pode ficar vazio. O jogo então usa o `wss://` do
+servidor que entregou a página. Uma sala comporta 16 jogadores. As salas
+ficam em memória. Contas, garagem e ranking ficam no banco, e inventário,
+documentos e missões ficam no armazenamento local do navegador ou WebView.
+O plano gratuito do Render pode demorar a abrir após inatividade.
+
+## APK de testes
+
+O workflow **Reborn tests and Android APK** executa os testes e gera o
+artefato `midnight-pine-reborn-3.0-debug` na aba Actions. O ZIP contém
+`app-debug.apk`. O APK é assinado para testes.
+
+Ao abrir o APK, **Jogar localmente** carrega o HTML e o Three.js incluídos
+no build. **Conectar ao servidor web** abre a mesma origem HTTPS usada
+pelos jogadores web e compartilha suas salas e contas. Informe a origem
+do Render que hospeda esta revisão para experimentar Reborn 3.0 online.
+O modo local e o modo online têm saves de sobrevivência separados por
+origem. O botão Voltar abre a seleção de modo.
+
+Para compilar localmente, instale JDK 17, Android SDK 35 e Gradle 8.10.2.
+Execute `npm ci` na raiz e depois `gradle -p android :app:assembleDebug`.
+
+## Verificação
+
+- `npm ci && npm test` roda os testes Node.
+- `npx playwright-core install chromium && npm run test:browser` verifica
+  a inicialização WebGL, a partida, a interface touch e a pausa sem Neon.
+  Para usar um Chromium já instalado, passe o caminho em `CHROMIUM_BIN`.

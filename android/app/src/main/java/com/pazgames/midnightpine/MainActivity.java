@@ -52,8 +52,9 @@ public final class MainActivity extends Activity {
                     if ("/index.html".equals(url.getPath())) {
                         return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));
                     }
-                    if ("/three.min.js".equals(url.getPath())) {
-                        return new WebResourceResponse("application/javascript", "UTF-8", getAssets().open("three.min.js"));
+                    if ("/three.min.js".equals(url.getPath()) || "/infinite.js".equals(url.getPath())) {
+                        return new WebResourceResponse("application/javascript", "UTF-8",
+                            getAssets().open(url.getPath().substring(1)));
                     }
                 } catch (IOException ignored) {
                     // Fall through to the offline response.

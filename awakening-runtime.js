@@ -35,14 +35,31 @@ const awakening = (()=>{
   scene.environment=reflectionTarget.texture;
   probeTexture.dispose();pmrem.dispose();
 
-  const skyUniforms={horizon:{value:new THREE.Color()},zenith:{value:new THREE.Color()},clock:{value:0}};
+  const graphics=MP98Infinite.graphics(THREE,renderer,scene,roadSegments);
+  const graphical={shadows:true,puddles:true,wind:true,bloom:false,ao:false};
+  for(const key of Object.keys(graphical)){
+    const input=el('world-'+key);
+    if(typeof settings[key]==='boolean')graphical[key]=settings[key];
+    input.checked=graphical[key];
+    if(key==='ao'&&!graphics.supportedAO){input.disabled=true;input.title='Requer WebGL 2';}
+    input.onchange=()=>{graphical[key]=settings[key]=input.checked;setQuality(quality,false);write(storage+'.settings',settings);};
+  }
+  const skyUniforms={horizon:{value:new THREE.Color()},zenith:{value:new THREE.Color()},clock:{value:0},nightfall:{value:1},cloudiness:{value:.6}};
   const sky=new THREE.Mesh(new THREE.SphereGeometry(75,20,12),new THREE.ShaderMaterial({
     uniforms:skyUniforms,side:THREE.BackSide,depthWrite:false,
     vertexShader:`varying vec3 direction;void main(){direction=normalize(position);vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
-    fragmentShader:`varying vec3 direction;uniform vec3 horizon,zenith;uniform float clock;
+    fragmentShader:`varying vec3 direction;uniform vec3 horizon,zenith;uniform float clock, nightfall, cloudiness;
     void main(){vec3 d=normalize(direction);float h=smoothstep(-.04,.76,d.y);
       float cloud=sin(d.x*15.+clock*.027+sin(d.z*9.))*sin(d.z*17.-clock*.019);
-      vec3 color=mix(horizon,zenith,h)+max(0.,cloud-.22)*h*(1.-h)*.08;
+      vec3 moon=normalize(vec3(.26,.40,-.70));
+      float halo=max(0.,dot(d,moon));
+      vec2 grid=floor((d.xz/(max(.2,d.y)+.28))*88.);
+      float seed=fract(sin(dot(grid,vec2(12.9898,78.233)))*43758.54);
+      vec2 cell=fract((d.xz/(max(.2,d.y)+.28))*88.)-.5;
+      float stars=step(.988,seed)*(1.-smoothstep(.03,.19,length(cell)))*smoothstep(.08,.3,d.y);
+      float veil=cloudiness*smoothstep(-.1,.7,cloud)*h*(1.-h);
+      vec3 color=mix(horizon,zenith,h)+veil*.19;
+      color+=nightfall*(1.-cloudiness*.65)*(stars*.45+pow(halo,90.)*.09+smoothstep(.998,.999,halo)*.64);
       gl_FragColor=vec4(color,1.);}`
   }));
   sky.renderOrder=-2;sky.frustumCulled=false;scene.add(sky);
@@ -51,6 +68,7 @@ const awakening = (()=>{
   const geos={box:new THREE.BoxGeometry(1,1,1),cone:new THREE.ConeGeometry(1,1,7),sphere:new THREE.SphereGeometry(1,10,8),cylinder:new THREE.CylinderGeometry(1,1,1,8)};
   const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.92,...extra});
   const mats={wall:mat(0x46524d),roof:mat(0x252c30),floor:mat(0x454640),window:mat(0x365a6b,{emissive:0x183746,emissiveIntensity:.6}),stone:mat(0x303c40),pine:mat(0x153628),bark:mat(0x403c2e),water:mat(0x244f62,{metalness:.25,roughness:.25}),marker:mat(0xb6e9bf,{emissive:0x59aa7b,emissiveIntensity:.8}),rust:mat(0x76533a),skin:mat(0x283536),eye:mat(0xb0ded7,{emissive:0x75efdf,emissiveIntensity:1.2})};
+  graphics.wind(mats.pine);
   const mesh=(g,geo,m,x,y,z,sx,sy,sz)=>{const a=new THREE.Mesh(geos[geo],m);a.position.set(x,y,z);a.scale.set(sx,sy,sz);a.castShadow=true;a.receiveShadow=true;g.add(a);return a;};
   const box=(g,m,x,y,z,a,b,c)=>mesh(g,'box',m,x,y,z,a,b,c);
   const sites=new Map();
@@ -109,7 +127,7 @@ const awakening = (()=>{
   function collect(){if(blocked()||!state.onFoot||!nearby||Math.hypot(pos().x-nearby.spec.x-2,pos().z-nearby.spec.z)>3.4)return;const s=nearby.spec;if(!docs.has(s.id)){stats.docs.push(s.id);docs.add(s.id);stats.xp+=30;notify('ARQUIVO RECUPERADO • '+s.doc);}if(!collected.has(s.id)&&R.add(stats,s.item)){stats.collected.push(s.id);collected.add(s.id);stats.xp+=10;notify('RECURSO COLETADO • '+R.items[s.item]);}else if(!collected.has(s.id))notify('Mochila cheia.');refreshMissions(true);save();}
   let qualityCooldown=0,lowSamples=0,goodSamples=0;
   const preferredQuality=()=>Object.hasOwn(presets,settings.quality)?settings.quality:'medium';
-  function setQuality(q,remember=true){if(!Object.hasOwn(presets,q))return;quality=q;const p=presets[q];renderer.setSize(p.w,p.h,false);renderer.shadowMap.enabled=q==='high'||q==='ultra';sunlight.castShadow=renderer.shadowMap.enabled;frameNext=0;camera.far=p.far;camera.updateProjectionMatrix();if(remember){settings.quality=q;write(storage+'.settings',settings);lowSamples=goodSamples=0;}rainGeo.setDrawRange(0,q==='low'?560:q==='medium'?880:RAIN_COUNT*2);el('aw-quality').value=q;}
+  function setQuality(q,remember=true){if(!Object.hasOwn(presets,q))return;quality=q;const p=presets[q];renderer.setSize(p.w,p.h,false);renderer.shadowMap.enabled=graphical.shadows&&(q==='high'||q==='ultra');renderer.shadowMap.type=THREE.PCFSoftShadowMap;sunlight.castShadow=renderer.shadowMap.enabled;frameNext=0;camera.far=p.far;camera.updateProjectionMatrix();if(remember){settings.quality=q;write(storage+'.settings',settings);lowSamples=goodSamples=0;}rainGeo.setDrawRange(0,q==='low'?560:q==='medium'?880:RAIN_COUNT*2);el('aw-quality').value=q;}
   function renderPanel(){refreshMissions();el('aw-status').textContent=`Nível ${1+Math.floor(stats.xp/100)} · ${stats.xp} XP · mochila ${R.size(stats)}/${R.capacity(stats)} · save local (${profile==='guest'?'convidado':'conta'})`;const list=el('aw-items');list.replaceChildren();for(const [k,label] of Object.entries(R.items)){const row=document.createElement('div');row.className='aw-item';const a=document.createElement('span');a.textContent=label+' × '+stats.items[k];row.append(a);if(['water','food','kit','filter','battery'].includes(k)){const b=document.createElement('button');b.textContent='Usar';b.disabled=!stats.items[k];b.onclick=()=>{if(R.use(stats,k)){save();renderPanel();}};row.append(b);}list.append(row);}const craft=el('aw-craft');craft.replaceChildren();for(const [k,recipe] of Object.entries(R.recipes)){const b=document.createElement('button');b.textContent=R.items[k]+' • '+Object.entries(recipe).map(([i,n])=>n+' '+R.items[i]).join(' + ');b.disabled=Object.entries(recipe).some(([i,n])=>stats.items[i]<n)||(k==='bag'&&!!stats.items.bag);b.onclick=()=>{if(R.craft(stats,k)){save();renderPanel();}};craft.append(b);}el('aw-docs').replaceChildren(...stats.docs.map(id=>{const p=document.createElement('p');const n=Number(id.slice(7));p.textContent=Number.isInteger(n)?R.sector(n).doc:id;return p;}));el('aw-mission').textContent=stats.ending?'Final: '+(stats.ending==='signal'?'Transmissão':'Silêncio'):stats.docs.length>=3?'Três arquivos encontrados. Sintonize 98.0 e escolha o destino do sinal.':`Investigue os locais fora da estrada: ${Math.min(3,stats.docs.length)}/3 arquivos.`;el('aw-ending').hidden=stats.docs.length<3||tune!==98||!!stats.ending;el('aw-quality').value=quality;el('aw-adaptive').checked=adaptive;}
   function radioTone(freq,volume=.035,worldX=null){if(!audio.ready||audio.muted||!audio.ctx||audio.ctx.state!=='running')return;try{const ac=audio.ctx,osc=ac.createOscillator(),gain=ac.createGain(),now=ac.currentTime;osc.type='sine';osc.frequency.setValueAtTime(freq,now);osc.frequency.exponentialRampToValueAtTime(freq*.62,now+.45);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.06);gain.gain.exponentialRampToValueAtTime(.0001,now+.6);osc.connect(gain);if(worldX!==null&&ac.createStereoPanner){const pan=ac.createStereoPanner();pan.pan.value=R.clamp((worldX-pos().x)/12,-1,1);gain.connect(pan);pan.connect(audio.masterGain);osc.onended=()=>{osc.disconnect();gain.disconnect();pan.disconnect();};}else{gain.connect(audio.masterGain);osc.onended=()=>{osc.disconnect();gain.disconnect();};}osc.start();osc.stop(now+.62);}catch(_){}}
   function radioTune(n){tune=n;radioTone(n===98?196:120+n*2);el('aw-frequency').textContent=n.toFixed(1)+' MHz';el('aw-transcript').textContent=n===98?'FREQUÊNCIA 1998: Procure os arquivos onde o relógio parou.':n===87?'87.0: O abrigo permanece aberto.':n===105?'105.0: Boletim da rodovia.':'... estática ...';renderPanel();}
@@ -137,10 +155,13 @@ const awakening = (()=>{
     skyUniforms.horizon.value.copy(scene.background);
     skyUniforms.zenith.value.copy(skyNight).lerp(skyDay,sun);
     skyUniforms.clock.value=elapsed;
+    skyUniforms.nightfall.value=1-sun;
+    skyUniforms.cloudiness.value=weather==='clear'?.16:weather==='storm'?.94:.64;
     wetness+=((weather==='rain'||weather==='storm'?1:0)-wetness)*dt*.18;
     roadMat.roughness=.79-wetness*.57;
     roadMat.metalness=.07+wetness*.18;
     roadMat.envMapIntensity=.18+wetness*.60;
+    graphics.update(graphical.wind?elapsed:0,wetness,scene.fog.color,p.z,graphical.puddles);
     sunlight.position.set(p.x-25,42,p.z-22);sunlight.target.position.set(p.x,0,p.z);
     const fog=weather==='fog'||event==='NEBLINA'?.041:weather==='storm'?.027:weather==='clear'?.009:.019;scene.fog.density=state.activeMonsterBuff?.id==='ultra_white'?Math.min(fog,.008):fog;rainSystem.visible=weather==='rain'||weather==='storm';if(!rainSystem.visible){state.thunderTimer=-1;state.lightning=0;}
     effect.style.opacity=String(interference>0?.18+interference*.035:event==='ECO'?.12:0);if(state.started&&state.onFoot&&interference>0)camera.rotation.z=Math.sin(elapsed*2)*.026*interference;else if(state.onFoot)camera.rotation.z=0;
@@ -152,5 +173,5 @@ const awakening = (()=>{
       const next=lowSamples>=2&&level>0?level-1:goodSamples>=8&&level<order.indexOf(preferredQuality())?level+1:level;
       if(next!==level){lowSamples=goodSamples=0;qualityCooldown=now+6500;setQuality(order[next],false);}
     }}return true;}
-  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
+  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:()=>graphics.render(camera,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
 })();

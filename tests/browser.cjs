@@ -10,8 +10,10 @@ const { prepareGame, serveGame } = require('../transport');
 async function main() {
   const game = prepareGame(readFileSync('Midnight_Pine_1998_Plataformas_PC_Android.html'));
   const three = prepareGame(readFileSync(require.resolve('three/build/three.min.js')));
+  const infinite = prepareGame(readFileSync('infinite.js'));
   const server = createServer((req, res) => {
     if (req.url === '/') return serveGame(req, res, game);
+    if (req.url === '/infinite.js') return serveGame(req, res, infinite, 'application/javascript');
     if (req.url === '/three.min.js') return serveGame(req, res, three, 'application/javascript');
     if (req.url === '/api/league/me') {
       res.setHeader('Content-Type', 'application/json');
@@ -32,7 +34,7 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     await page.goto('http://127.0.0.1:' + server.address().port);
-    assert.match(await page.title(), /Reborn 3\.0/);
+    assert.match(await page.title(), /Infinite World 4\.0/);
     await page.locator('#choose-android').click();
     await page.locator('#btn-play').click();
     await page.locator('body.mp98-playing').waitFor();

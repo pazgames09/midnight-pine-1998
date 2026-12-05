@@ -320,7 +320,8 @@ setInterval(()=>{const now=Date.now();for(const [k,v] of chatThrottle)if(now-v.s
 
 const gamePage = prepareGame(fs.readFileSync(GAME_FILE));
 const vendorFile = require.resolve('three/build/three.min.js');
-const vendor = prepareGame(fs.readFileSync(vendorFile));
+const vendorLicense = fs.readFileSync(require.resolve('three/LICENSE'), 'utf8');
+const vendor = prepareGame(Buffer.concat([Buffer.from('/*\n' + vendorLicense + '\n*/\n'), fs.readFileSync(vendorFile)]));
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
   if (pathname.startsWith('/api/league/')) { void leagueRoute(req,res,pathname.slice('/api/league/'.length)); return; }

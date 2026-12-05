@@ -10,7 +10,8 @@ const { WebSocketServer, WebSocket } = require('ws');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
-const MAX_PLAYERS_PER_ROOM = 16;
+const MAX_PLAYERS_PER_ROOM = Math.trunc(Math.max(2,Math.min(64,Number(process.env.MAX_ROOM_PLAYERS)||16)));
+const MAX_CONNECTIONS = 512;
 const MAX_ROOM_LENGTH = 12;
 const MAX_NICK_LENGTH = 14;
 const GAME_FILE = path.join(__dirname, 'Midnight_Pine_1998_Plataformas_PC_Android.html');
@@ -326,6 +327,11 @@ const vendor = prepareGame(Buffer.concat([Buffer.from('/*\n' + vendorLicense + '
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
   if (pathname.startsWith('/api/league/')) { void leagueRoute(req,res,pathname.slice('/api/league/'.length)); return; }
+  if (pathname === '/api/rooms' && req.method==='GET') {
+    const publicRooms=[...rooms].filter(([name])=>!privateRooms.has(name)).slice(0,80)
+      .map(([name,room])=>({name,count:room.size,limit:MAX_PLAYERS_PER_ROOM}));
+    return json(res, 200, { rooms:publicRooms });
+  }
   if (pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('ok');
@@ -341,6 +347,8 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, maxPayload: 8 * 1024, perMessageDeflate: false });
 const rooms = new Map();
+const privateRooms = new Map();
+const convoyEvents = new Map();
 let nextPlayerId = 1;
 
 function cleanText(value, fallback, maxLength) {
@@ -372,12 +380,50 @@ function leaveRoom(client) {
   if (room) {
     room.delete(client.id);
     broadcast(name, { type: 'leave', id: client.id });
-    if (room.size === 0) {rooms.delete(name);roomWorld.delete(name);}
+    if (room.size === 0) {rooms.delete(name);roomWorld.delete(name);privateRooms.delete(name);}
+    client.convoy=null;
   }
   client.room = null;
 }
 
+function roomKey(room, pass) { return crypto.createHash('sha256').update(room+'\0'+pass).digest(); }
+function convoyNotice(client) {
+  const code=client.convoy;
+  if(!code)return send(client.ws,{type:'convoy',code:'',count:0});
+  const room=rooms.get(client.room);
+  const members=[...room.values()].filter(peer=>peer.convoy===code);
+  for(const member of members)send(member.ws,{type:'convoy',code,count:members.length});
+}
+function checkConvoys() {
+  const active=new Set();
+  for(const [name,room] of rooms) {
+    const groups=new Map();
+    for(const client of room.values()){
+      if(!client.convoy||!client.state.playing||client.state.paused||client.state.onFoot)continue;
+      if(!groups.has(client.convoy))groups.set(client.convoy,[]);
+      groups.get(client.convoy).push(client);
+    }
+    for(const [code,team] of groups){
+      const key=name+':'+code;
+      const span=Math.max(...team.map(c=>c.state.z))-Math.min(...team.map(c=>c.state.z));
+      if(team.length<2||span>95)continue;
+      const anchor=Math.max(...team.map(c=>c.state.z));
+      const members=team.map(c=>c.id).sort().join(',');
+      active.add(key);
+      const old=convoyEvents.get(key);
+      if(!old||old.members!==members){convoyEvents.set(key,{start:anchor,members});continue;}
+      if(old.start-anchor<450)continue;
+      for(const client of team)send(client.ws,{type:'convoy_complete',code,distance:450});
+      convoyEvents.set(key,{start:anchor,members});
+    }
+  }
+  for(const key of convoyEvents.keys())if(!active.has(key))convoyEvents.delete(key);
+}
+const convoyTimer=setInterval(checkConvoys,1000);
+convoyTimer.unref();
+
 wss.on('connection', (ws, req) => {
+  if (wss.clients.size>MAX_CONNECTIONS) {ws.close(1013,'Servidor ocupado');return;}
   const client = { id: String(nextPlayerId++), ws, room: null, state: null, alive: true, accountKey:null, joining:false };
   let sameOrigin=true;
   if(req.headers.origin){try{sameOrigin=new URL(req.headers.origin).host===req.headers.host;}catch(_){sameOrigin=false;}}
@@ -385,12 +431,16 @@ wss.on('connection', (ws, req) => {
 
   ws.on('pong', () => { client.alive = true; });
   ws.on('message', async (buffer) => {
+    const received=Date.now();
+    if(!client.rate||received-client.rate.start>=1000)client.rate={start:received,count:0};
+    if(++client.rate.count>80){ws.close(1008,'Limite de mensagens');return;}
     let msg;
     try { msg = JSON.parse(buffer.toString()); } catch { return; }
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'join') {
-      if(client.joining)return;client.joining=true;
+      if(client.joining||received-(client.lastJoin||0)<1000)return;
+      client.lastJoin=received;client.joining=true;
       try{
       const sh=sameOrigin?sessionHash(req):null;
       let account=null;
@@ -401,13 +451,18 @@ wss.on('connection', (ws, req) => {
       const safeNick=account?.is_admin?nick:(/adm|developer|\bdev\b/i.test(nick)?'PILOTO':nick);
       const roomName = cleanText(msg.room, 'PINHO1', MAX_ROOM_LENGTH).toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'PINHO1';
       const existing = rooms.get(roomName);
-      if (existing && existing.size >= MAX_PLAYERS_PER_ROOM && !existing.has(client.id)) {
-        send(ws, { type: 'room_full', limit: MAX_PLAYERS_PER_ROOM });
-        return;
-      }
-      leaveRoom(client);
-      client.room = roomName;
-      client.lastRoomFrame = null;
+      const pass=typeof msg.pass==='string'?msg.pass:'';
+      if(pass&&(pass.length<8||pass.length>64))return send(ws,{type:'room_denied',message:'Use 8 a 64 caracteres na frase da sala.'});
+      const roomSecret=privateRooms.get(roomName);
+      if(roomSecret&&!crypto.timingSafeEqual(roomSecret,roomKey(roomName,pass)))return send(ws,{type:'room_denied',message:'Frase da sala incorreta.'});
+      if(existing&&!roomSecret&&pass)return send(ws,{type:'room_denied',message:'O código já pertence a uma sala pública.'});
+      if(existing&&existing.size>=MAX_PLAYERS_PER_ROOM&&!existing.has(client.id))return send(ws,{type:'room_full',limit:MAX_PLAYERS_PER_ROOM});
+      if(client.room!==roomName)leaveRoom(client);
+      if(!existing&&pass)privateRooms.set(roomName,roomKey(roomName,pass));
+      client.room=roomName;
+      client.spatial=msg.protocol===4;
+      client.lastRoomFrame=null;
+      client.lastUpdateAt=0;
       client.state = {
         id: client.id,
         nick: safeNick, admin:account?.is_admin===true,
@@ -415,7 +470,7 @@ wss.on('connection', (ws, req) => {
         x: 0, y:0, z: 0, yaw: 0, onFoot: false, speed: 0, kmh:0, fuel:0, playing:false, paused:false,lastUpdate:Date.now()
       };
       getRoom(roomName).set(client.id, client);
-      send(ws, { type: 'joined', room: roomName, players: getRoom(roomName).size, limit: MAX_PLAYERS_PER_ROOM });
+      send(ws, { type: 'joined', room: roomName, players: getRoom(roomName).size, limit: MAX_PLAYERS_PER_ROOM, protocol:4 });
       broadcast(roomName, { type: 'player_joined', player: client.state }, client.id);
        send(ws,{type:'world',...(roomWorld.get(roomName)||{weather:'rain',hour:null})});
       }catch(e){ws.close(1011,'Falha de autenticação');}finally{client.joining=false;}
@@ -423,17 +478,34 @@ wss.on('connection', (ws, req) => {
     }
 
     if(msg.type==='chat'||msg.type==='chat_report'){try{if(msg.type==='chat')await chatMessage(client,msg);else await reportChat(client,msg);}catch(e){chatNotice(client,'Chat indisponível. Tente novamente.');}return;}
+    if(msg.type==='ping'){send(ws,{type:'pong',stamp:typeof msg.stamp==='number'?msg.stamp:0});return;}
+    if(msg.type==='convoy'&&client.room){
+      if(received-(client.lastConvoy||0)<2500)return;
+      client.lastConvoy=received;
+      client.convoy=typeof msg.code==='string'&&/^[A-Z0-9-]{3,12}$/.test(msg.code)?msg.code:null;
+      convoyNotice(client);return;
+    }
     if (msg.type === 'update' && client.room && client.state) {
       const now=Date.now();if(now-(client.lastUpdateAt||0)<25)return;client.lastUpdateAt=now;
       if(now<(client.frozenUntil||0)){client.state.speed=0;client.state.kmh=0;client.state.lastUpdate=now;return;}
+      const nextX=finiteNumber(msg.x),nextZ=finiteNumber(msg.z), car=allowedCar(client,msg.carIndex);
+      const seconds=Math.max(.025,Math.min(2,(now-client.state.lastUpdate)/1000));
+      const moved=Math.hypot(nextX-client.state.x,nextZ-client.state.z);
+      const normal=client.state.playing&&msg.playing===true&&moved<=9+(msg.onFoot?10:140)*seconds;
+      if(normal)client.validatedMoves=(client.validatedMoves||0)+1;
+      else client.validatedMoves=0;
+      client.lastMotionAccepted=normal;
       Object.assign(client.state, {
-        x: finiteNumber(msg.x),
-        y: allowedCar(client,msg.carIndex)===5&&!msg.onFoot?finiteNumber(msg.y,0,0,4.5):0,
-        z: finiteNumber(msg.z),
+        x: nextX,
+        y: msg.onFoot?finiteNumber(msg.y,0,0,1.5):car===5?finiteNumber(msg.y,0,0,4.5):0,
+        gait: msg.onFoot?finiteNumber(msg.gait,0,0,1):0,
+        brake: msg.brake===true,
+        signal: [-1,1].includes(msg.signal)?msg.signal:0,
+        z: nextZ,
         yaw: finiteNumber(msg.yaw, 0, -1000, 1000),
-        carIndex: allowedCar(client,msg.carIndex),
+        carIndex: car,
         onFoot: Boolean(msg.onFoot),
-        speed: finiteNumber(msg.speed, 0, -10000, 10000), kmh:finiteNumber(msg.kmh,0,0,500),fuel:finiteNumber(msg.fuel,0,0,100),playing:msg.playing===true,paused:msg.paused===true,lastUpdate:now
+        speed: finiteNumber(msg.speed, 0, 0, 145), kmh:finiteNumber(msg.kmh,0,0,500),fuel:finiteNumber(msg.fuel,0,0,100),playing:msg.playing===true,paused:msg.paused===true,lastUpdate:now
       });
     }
   });

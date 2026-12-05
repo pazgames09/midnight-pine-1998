@@ -1422,6 +1422,11 @@ body.world-photo #world-gps{display:none}
                     <input type="text" id="mp-room" class="retro-input" placeholder="SALA" maxlength="12" value="PINHO1" style="width: 95px; text-transform: uppercase;">
                     <input type="text" id="mp-server-url" class="retro-input" placeholder="wss://seu-servidor.onrender.com" value="" style="flex: 1; min-width: 190px;">
                 </div>
+                <div class="mp-row"><input type="password" id="mp-pass" class="retro-input" maxlength="64" placeholder="Frase da sala privada" autocomplete="off">
+                    <button id="world-rooms-refresh" class="retro-btn" type="button">LISTAR SALAS</button>
+                    <select id="world-rooms" aria-label="Salas públicas"><option value="">Salas públicas</option></select></div>
+                <div class="mp-row"><label for="world-convoy">Comboio</label><input id="world-convoy" class="retro-input" maxlength="12" placeholder="Código da equipe">
+                    <output id="world-convoy-status"></output></div>
                 <div class="mp-row" style="justify-content: space-between;">
                     <span id="mp-status-badge">MULTIPLAYER: OFFLINE (SOLO)</span>
                     <button type="button" class="retro-btn active" id="btn-mp-connect">CONECTAR SALA</button>
@@ -4806,7 +4811,8 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             const rCar=buildAeroExterior(spec);root.add(rCar);
 
             // Grupo do Personagem a Pé Remoto
-            const rPerson = createTownsperson(0x00b4d8, 0x1d3557, 0x111111, 0, 0, 0);
+            const remoteActor=MP98Infinite.character(THREE,0x468779);
+            const rPerson=remoteActor.root;
             rPerson.position.set(0, 0, 0);
             rPerson.visible = false;
             root.add(rPerson);
@@ -4820,7 +4826,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 carIndex: carIndex || 0,
                 root,
                 rCar,
-                rPerson,
+                rPerson,remoteActor,gait:0,brake:false,signal:0,
                 targetY: 0,
                 nameTag,
                 targetX: 0,
@@ -4853,6 +4859,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             }
         }
 
+        let roomTotal=0, networkLatency=null;
         function updateMultiplayerHudCount() {
             const hudEl = document.getElementById('hud-mp-players');
             if (!hudEl) return;
@@ -4860,7 +4867,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 hudEl.textContent = 'ONLINE: 1 (SOLO)';
                 hudEl.style.color = '#90a4ae';
             } else {
-                const total = remotePlayers.size + 1;
+                const total = roomTotal || remotePlayers.size + 1;
                 hudEl.textContent = `SALA ${state.mpRoom} • PILOTOS ONLINE: ${total}`;
                 hudEl.style.color = '#80ed99';
             }
@@ -4894,6 +4901,27 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
         function ghostControl(msg){if(!ownSocket()||!radio.joined)return;switch(msg.action){case 'teleport':ghostTeleport(msg.x,msg.z,msg.yaw);break;case 'freeze':ghost.freezeUntil=performance.now()+30000;clearDrive();state.speed=0;showSubtitle('Movimento suspenso por 30 segundos pela moderação.',5000);break;case 'unfreeze':ghost.freezeUntil=0;showSubtitle('Movimento liberado.',2500);break;case 'refuel':state.fuel=100;showSubtitle('Tanque reabastecido pela administração.',3000);break;case 'spectate':if(league.account?.admin===true&&state.started){ghost.spectate=String(msg.id);ghost.spectateWait=performance.now()+3500;L('ghost-stop').hidden=false;showSubtitle('Observação de jogo ativa • sem recompensa por distância.',4000);}break;case 'stop_spectate':ghostStop();break;case 'infinite_fuel':if(league.account?.admin===true){ghost.infinite=msg.enabled===true;showSubtitle(ghost.infinite?'Combustível ADM infinito.':'Combustível normal.',3000);}break;}}
         function ghostFrame(){if(ghost.infinite&&league.account?.admin===true&&radio.joined)state.fuel=100;if(ghost.spectate){const p=remotePlayers.get(ghost.spectate);if(!p){if(performance.now()>ghost.spectateWait)ghostStop();return;}ghost.spectateWait=0;clearDrive();state.speed=0;state.carX=p.targetX;state.distanceZ=-(p.targetZ+7);state.carYaw=p.targetYaw;carGroup.position.set(state.carX,0,-state.distanceZ);carGroup.rotation.y=state.carYaw;camera.position.copy(DRIVER_EYE_POS);camera.rotation.set(0,0,0);}}
 
+        L('world-rooms-refresh').onclick=async()=>{
+            const picker=L('world-rooms');
+            try{
+                const origin=new URL(L('mp-server-url').value.trim()||location.origin);
+                if(!['http:','https:','ws:','wss:'].includes(origin.protocol))throw Error();
+                const url=(origin.protocol==='wss:'||origin.protocol==='https:'?'https:':'http:')+'//'+origin.host+'/api/rooms';
+                const response=await fetch(url);
+                if(!response.ok)throw Error();
+                const data=await response.json();
+                picker.replaceChildren(new Option(data.rooms.length?'Salas públicas':'Nenhuma sala pública',''),
+                    ...data.rooms.slice(0,80).map(r=>new Option(r.name+' · '+r.count+'/'+r.limit,r.name)));
+            }catch{picker.replaceChildren(new Option('Diretório indisponível',''));}
+        };
+        L('world-rooms').onchange=event=>{if(event.target.value)L('mp-room').value=event.target.value;};
+        function joinConvoy(){
+            if(!radio.joined||!ownSocket())return;
+            const code=L('world-convoy').value.trim().toUpperCase();
+            if(code&&!/^[A-Z0-9-]{3,12}$/.test(code)){L('world-convoy-status').textContent='Use de 3 a 12 letras, números ou hífen.';return;}
+            mpSocket.send(JSON.stringify({type:'convoy',code}));
+        }
+        L('world-convoy').onchange=joinConvoy;
         let mpReconnect=0, mpRetries=0, mpManual=false;
         function connectMultiplayer(retry=false) {
             if(retry!==true){clearTimeout(mpReconnect);mpRetries=0;}
@@ -4939,6 +4967,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 mpSocket.send(JSON.stringify({
                     type: 'join',
                     room: state.mpRoom,
+                    protocol:4,pass:L('mp-pass').value,
                     nick: state.mpNick,
                     carIndex: state.selectedCarIndex
                 }));
@@ -4955,7 +4984,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 if (msg.type === 'welcome') {
                     state.mpId = msg.id;
                 } else if (msg.type === 'joined') {
-                    mpRetries=0;state.mpRoom=msg.room;L('mp-room').value=msg.room;radio.joined=true;if(msg.moved){clearAllRemotePlayers();ghostStop();}radioAvailability();if(!chatDialog.hidden)radioRender();
+                    mpRetries=0;roomTotal=msg.players||0;state.mpRoom=msg.room;L('mp-room').value=msg.room;radio.joined=true;if(msg.protocol===4)joinConvoy();if(msg.moved){clearAllRemotePlayers();ghostStop();}radioAvailability();if(!chatDialog.hidden)radioRender();
                     statusBadge.textContent = `CONECTADO • SALA: ${msg.room} • ${msg.players}/${msg.limit}`;
                 } else if (msg.type==='chat'&&ownSocket()&&radio.joined&&typeof msg.message==='string'&&typeof msg.nick==='string') {
                     radio.messages.push(msg);if(radio.messages.length>100)radio.messages.shift();if(chatDialog.hidden){if(!radio.blocked.has(msg.nick.toLowerCase()))radio.unread++;radioAvailability();}else radioRender();
@@ -4964,6 +4993,15 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 } else if (msg.type==='world'&&ownSocket()) {ghost.weather=['rain','clear','fog'].includes(msg.weather)?msg.weather:'rain';if(Number.isInteger(msg.hour)&&msg.hour>=0&&msg.hour<=23)state.clockSeconds=msg.hour*3600;
                 } else if (msg.type === 'announcement' && typeof msg.message==='string') {
                     showSubtitle('◇ ADM • '+msg.message.slice(0,180),8000);
+                } else if (msg.type === 'pong' && Number.isFinite(msg.stamp)) {
+                    networkLatency=Math.max(0,Math.round(performance.now()-msg.stamp));
+                } else if (msg.type === 'convoy' && ownSocket()) {
+                    L('world-convoy-status').textContent=msg.code?msg.code+' · '+msg.count+' piloto(s)':'';
+                } else if (msg.type === 'convoy_complete' && ownSocket()) {
+                    showSubtitle('COMBOIO · 450 m em equipe',4500);
+                } else if (msg.type === 'room_denied') {
+                    statusBadge.textContent=String(msg.message||'Acesso negado.');
+                    mpManual=true;mpSocket.close();
                 } else if (msg.type === 'room_full') {
                     statusBadge.textContent = `SALA LOTADA • LIMITE: ${msg.limit} JOGADORES`;
                     statusBadge.style.color = '#ff4d6d';
@@ -4972,6 +5010,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     updateMultiplayerHudCount();
                     mpSocket.close();
                 } else if (msg.type === 'state' && Array.isArray(msg.players)) {
+                    roomTotal=msg.total||msg.players.length;
                     const activeIds = new Set();
                     for (const p of msg.players) {
                         if (!p.id || p.id === state.mpId) continue;
@@ -4982,7 +5021,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                             rp = createRemotePlayerAvatar(p.id, p.admin===true?'[DEV] ADM':p.nick, p.carIndex);
                             rp.root.position.set(p.x || 0, 0, p.z || 0);
                             remotePlayers.set(p.id, rp);
-                            showSubtitle(`${p.nick || 'Um piloto'} entrou na sala ${state.mpRoom}!`, 2600);
+                            if(!msg.scoped)showSubtitle(`${p.nick || 'Um piloto'} entrou na sala ${state.mpRoom}!`, 2600);
                         }
 
                         updateRemoteAvatarCarStyle(rp, p.carIndex || 0);
@@ -4991,6 +5030,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                         rp.targetZ = p.z || 0;
                         rp.targetYaw = p.yaw || 0;
                         rp.onFoot = Boolean(p.onFoot);
+                        rp.gait=Number(p.gait)||0;rp.brake=p.brake===true;rp.signal=Number(p.signal)||0;
                         rp.speed = p.speed || 0;
                     }
 
@@ -5006,7 +5046,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             };
 
             mpSocket.onclose = (event) => {
-                state.mpConnected = false;radio.joined=false;radio.unread=0;radio.messages=[];radioClose();radioAvailability();ghostStop();ghost.freezeUntil=0;ghost.infinite=false;ghost.weather='rain';
+                state.mpConnected = false;roomTotal=0;networkLatency=null;radio.joined=false;radio.unread=0;radio.messages=[];radioClose();radioAvailability();ghostStop();ghost.freezeUntil=0;ghost.infinite=false;ghost.weather='rain';
                 state.mpId = null;
                 clearAllRemotePlayers();
                 statusBadge.textContent = event.code===4003?'SESSÃO ENCERRADA • ENTRE NOVAMENTE':'MULTIPLAYER: DESCONECTADO (SOLO)';
@@ -5025,15 +5065,21 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
 
         document.getElementById('btn-mp-connect').addEventListener('click', connectMultiplayer);
 
-        let lastSentSocket, lastSentUpdate, lastSentAt=0;
+        let lastSentSocket, lastSentUpdate, lastSentAt=0, lastPing=0;
         function syncMultiplayerNetwork(dt, elapsed) {
             // Interpola movimento dos jogadores remotos na cena 3D
-            const lerpFactor = Math.min(1, dt * 12);
+            const lerpFactor = 1-Math.exp(-dt*12);
             remotePlayers.forEach(rp => {
-                rp.root.position.y += ((rp.onFoot?0:rp.targetY)-rp.root.position.y)*lerpFactor;
+                rp.root.position.y += (rp.targetY-rp.root.position.y)*lerpFactor;
                 rp.root.position.x += (rp.targetX - rp.root.position.x) * lerpFactor;
                 rp.root.position.z += (rp.targetZ - rp.root.position.z) * lerpFactor;
-                rp.root.rotation.y += (rp.targetYaw - rp.root.rotation.y) * lerpFactor;
+                const angle=rp.targetYaw-rp.root.rotation.y;
+                rp.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*lerpFactor;
+                if(rp.onFoot)rp.remoteActor.pose(dt,rp.gait,rp.root.position.y,0);
+                else if(Math.abs(rp.targetZ-(-state.distanceZ))<135)animateVehicle(rp.rCar,dt,{
+                    speed:rp.speed,steer:0,bounce:0,open:false,door:0,brake:rp.brake,
+                    signal:rp.signal,flash:Math.floor(elapsed*3)%2===0
+                });
 
                 rp.rCar.visible = !rp.onFoot;
                 rp.rPerson.visible = rp.onFoot;
@@ -5050,10 +5096,12 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             const sendYaw = state.onFoot ? state.walkYaw : state.carYaw;
 
             if(mpSocket.bufferedAmount>8192)return;
+            if(radio.joined&&elapsed-lastPing>4){lastPing=elapsed;mpSocket.send(JSON.stringify({type:'ping',stamp:performance.now()}));}
             const message=JSON.stringify({
                 type: 'update',
                 x: Number(sendX.toFixed(3)),
-                y: state.onFoot?0:Number(state.flightHeight.toFixed(2)),
+                y: Number((state.onFoot?viewRig.height():state.flightHeight).toFixed(2)),
+                gait:state.onFoot?Number(viewRig.pace().toFixed(2)):0,brake:keys.down,signal:turnSignal,
                 z: Number(sendZ.toFixed(3)),
                 yaw: Number(sendYaw.toFixed(3)),
                 carIndex: state.selectedCarIndex,

@@ -6,9 +6,12 @@ Desenvolvido pela PazGames.
 
 O blueprint usa Node.js, `npm start` e `/healthz`. Configure
 `DATABASE_URL` no painel do Render com a conexão PostgreSQL do Neon.
-Use um serviço de homologação e um banco separado para testar esta branch.
-O servidor verifica as tabelas da Road League na inicialização.
-A expedição tem uma migração separada, opcional e desativada por padrão. O Three.js é servido pela própria aplicação.
+Mantenha o `DATABASE_URL` do serviço existente ao trocar de branch. Use um
+banco separado para testar migrações ou ativar a expedição.
+No Render, a inicialização verifica as tabelas da Road League com consultas
+somente de leitura. Para preparar um banco **novo** de homologação, defina
+`MP98_DB_STARTUP=bootstrap` no serviço de teste e remova a variável depois
+da inicialização. A expedição usa migração separada e começa desativada. O Three.js é servido pela própria aplicação.
 
 Para jogar em grupo, use a mesma origem HTTPS e o mesmo código de sala.
 O endereço WebSocket pode ficar vazio. O jogo então usa o `wss://` do

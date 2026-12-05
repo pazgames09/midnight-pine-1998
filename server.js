@@ -3,6 +3,7 @@
 const http = require('http');
 const fs = require('fs');
 const expedition=require('./expedition');
+const { needsBootstrap, verifySchema } = require('./db/startup');
 const { prepareGame, serveGame, publishRoom } = require('./transport');
 const path = require('path');
 const crypto = require('crypto');
@@ -37,6 +38,11 @@ const scrypt=promisify(crypto.scrypt);
 const dummySalt=crypto.randomBytes(16).toString('hex'), dummyHash=crypto.randomBytes(64);
 const tokenHash=t=>crypto.createHash('sha256').update(t).digest('hex');
 async function initDB(){
+  if (!needsBootstrap()) {
+    await verifySchema(pool, process.env.EXPEDITION_ENABLED === '1');
+    console.log('Road League: esquema PostgreSQL verificado em modo somente leitura.');
+    return;
+  }
   await pool.query(`CREATE TABLE IF NOT EXISTS mp98_accounts (
     account_key text PRIMARY KEY, username text NOT NULL, salt text NOT NULL, hash text NOT NULL,
     meters bigint NOT NULL DEFAULT 0 CHECK(meters>=0), wallet numeric(14,2) NOT NULL DEFAULT 65 CHECK(wallet>=0),

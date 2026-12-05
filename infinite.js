@@ -413,5 +413,33 @@
     return {update,collision,roadAt,nearby,count:()=>live.size};
   }
 
-  return { graphics, character, cameraRig, region, streaming, REGION_LENGTH };
+  function ambientTraffic(THREE, scene) {
+    const root=new THREE.Group();
+    const body=new THREE.InstancedMesh(new THREE.BoxGeometry(1.63,.56,3.48),
+      new THREE.MeshStandardMaterial({color:0x6d7b7d,roughness:.43,metalness:.31}),4);
+    const top=new THREE.InstancedMesh(new THREE.BoxGeometry(1.34,.43,1.57),
+      new THREE.MeshStandardMaterial({color:0x253d48,roughness:.29}),4);
+    const lights=new THREE.InstancedMesh(new THREE.BoxGeometry(1.25,.10,.09),
+      new THREE.MeshBasicMaterial({color:0xeaa69a}),4);
+    for(const mesh of [body,top,lights]){mesh.frustumCulled=false;root.add(mesh);}
+    scene.add(root);
+    const dummy=new THREE.Object3D();
+    function update(z,time,playing){
+      root.visible=playing;
+      if(!playing)return;
+      const start=Math.floor((-z-98)/330)*330;
+      for(let i=0;i<4;i++){
+        const south=i%2===1;
+        const progress=((time*(south?14:19)+i*79)%330+330)%330;
+        const along=-(start+i*87+progress);
+        dummy.position.set(south?-2.5:2.5,.52,along);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);
+        dummy.position.y=.98;dummy.updateMatrix();top.setMatrixAt(i,dummy.matrix);
+        dummy.position.y=.60;dummy.position.z+=south?-1.75:1.75;dummy.updateMatrix();lights.setMatrixAt(i,dummy.matrix);
+      }
+      for(const mesh of [body,top,lights])mesh.instanceMatrix.needsUpdate=true;
+    }
+    return {update};
+  }
+
+  return { graphics, character, cameraRig, region, streaming, ambientTraffic, REGION_LENGTH };
 });

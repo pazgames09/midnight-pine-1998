@@ -1177,6 +1177,15 @@ body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-spee
 #world-map-sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:5px;margin:8px 0}
 #world-gps{position:absolute;z-index:11;left:50%;top:7%;transform:translateX(-50%);padding:5px 10px;background:#0b1720c9;color:#d3f4db;border-radius:5px}
 body.world-photo #world-gps{display:none}
+</style><style>
+#world-training,#world-contact{position:absolute;z-index:22;left:50%;transform:translateX(-50%);color:#eaf8ed}
+#world-training{top:13%;max-width:min(640px,66%);padding:6px 9px;background:#0f2525d9;border:1px solid #94b2a280;border-radius:8px;font:600 12px/1.4 Arial}
+#world-training button{margin-left:8px}
+#world-contact{bottom:23%;border-color:#acd9b5}
+body.world-photo :is(#world-training,#world-contact){visibility:hidden}
+#drive-preview{pointer-events:auto;touch-action:pan-y;cursor:grab}
+#drive-preview:active{cursor:grabbing}
+#garage-loading{position:absolute;z-index:2;left:10px;top:10px;color:#e0ece6;font:700 10px Arial;background:#102429;padding:6px 9px}
 </style></head>
 <body>
 
@@ -1290,6 +1299,7 @@ body.world-photo #world-gps{display:none}
 <label><input id="world-wind" type="checkbox" checked> Vento</label>
 <label><input id="world-bloom" type="checkbox"> Bloom</label>
 <label><input id="world-ao" type="checkbox"> Oclusão de contato</label>
+<label><input id="world-haptics" type="checkbox"> Vibração nos controles</label>
 </fieldset><div id="reborn-touch">
 <label>Opacidade dos controles<input id="reborn-opacity" type="range" min="45" max="100" value="78"></label>
 <label>Tamanho dos controles<input id="reborn-scale" type="range" min="82" max="115" value="100"></label>
@@ -1317,6 +1327,8 @@ body.world-photo #world-gps{display:none}
     <div id="subtitle-box">Preciso chegar à cabana antes que a tempestade piore...</div>
 
     <!-- Controles Touch Ergonômicos (Laterais em Paisagem) -->
+    <div id="world-training" hidden aria-live="polite"><span id="world-training-step"></span><button id="world-training-skip" class="retro-btn">Pular</button></div>
+    <button id="world-contact" class="retro-btn" hidden>Conversar</button>
     <div id="mobile-controls">
         <!-- Controles de Direção (No Carro) -->
         <div class="m-group" id="car-left-controls">
@@ -1400,7 +1412,7 @@ body.world-photo #world-gps{display:none}
     <div id="start-screen" class="overlay-screen"><div id="start-scroll" tabindex="0" aria-label="Menu principal">
       <div class="mp-lobby">
         <header class="mp-lobby-header"><span class="mp-lobby-logo">MIDNIGHT <b>PINE</b> <i>98</i></span><span>INFINITE WORLD 4.0</span></header>
-        <div class="mp-lobby-layout"><div class="drive-hero" aria-hidden="true"><span class="drive-moon"></span><span class="drive-road"></span><span class="drive-fog"></span><canvas id="drive-preview" width="426" height="240" aria-label="Prévia 3D do veículo selecionado"></canvas><div class="drive-hero-copy"><small>MIDNIGHT PINE // 1998</small><strong>INFINITE WORLD 4.0</strong><span>Novembro de 1998. O sinal voltou.</span></div><span class="drive-live">GARAGEM 3D</span></div>
+        <div class="mp-lobby-layout"><div class="drive-hero" aria-hidden="true"><span class="drive-moon"></span><span class="drive-road"></span><span class="drive-fog"></span><output id="garage-loading">Preparando garagem 3D…</output><canvas tabindex="0" id="drive-preview" width="426" height="240" aria-label="Prévia 3D do veículo selecionado"></canvas><div class="drive-hero-copy"><small>MIDNIGHT PINE // 1998</small><strong>INFINITE WORLD 4.0</strong><span>Novembro de 1998. O sinal voltou.</span></div><span class="drive-live">GARAGEM 3D</span></div>
           <div class="menu-card mp-lobby-card">
             <nav class="mp-tabs" role="tablist" aria-label="Menu principal">
               <button type="button" role="tab" id="tab-garage" aria-controls="panel-garage" aria-selected="true">Garagem</button>
@@ -1468,6 +1480,7 @@ body.world-photo #world-gps{display:none}
         </div>
         <div class="mp-pause-actions">
             <button type="button" class="league-btn" id="dev-open-pause" hidden>◇ ADM</button><button type="button" class="league-btn" id="league-rank-pause">RANKING</button><button id="btn-resume" class="primary-action-btn">CONTINUAR</button>
+            <button id="world-training-replay" class="retro-btn">TREINAMENTO</button>
             <button id="btn-restart" class="retro-btn" style="padding: 12px 18px; font-size: 18px;">REINICIAR</button>
         </div>
     </div>
@@ -5240,7 +5253,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             if (!state.started) {
                 state.carX = 2.5;
                 carGroup.position.set(state.carX,0,0);carGroup.rotation.set(0,0,0);
-                const a=elapsed*.21;camera.position.set(state.carX+Math.sin(a)*4.95,1.63+Math.sin(a*.7)*.26,Math.cos(a)*4.95);
+                const a=garageDragAngle??elapsed*.21;camera.position.set(state.carX+Math.sin(a)*4.95,1.63+Math.sin(a*.7)*.26,Math.cos(a)*4.95);
                 carGroup.updateMatrixWorld(true);camera.lookAt(state.carX,.76,0);
                 updateInstrumentCluster(0, 0.09, state.fuel);
             } else if (!blocked) {
@@ -6011,6 +6024,29 @@ const awakening = (()=>{
             (y<3.8 && x>16.4 && x<25.2 && Math.abs(z-gasStationGroup.position.z)<7.7) ||
             (y<3.8 && x>11.2 && x<18.3 && Math.abs(z-miniMartGroup.position.z)<6) ||
             (y<4 && x>11.2 && x<19.2 && Math.abs(z-cityGroup.position.z)<9.9);
+        const traffic=MP98Infinite.ambientTraffic(THREE,scene);
+        const caretaker=MP98Infinite.character(THREE,0x99865e);
+        scene.add(caretaker.root);caretaker.root.visible=false;
+        let localContact=null;
+        function refreshContact(elapsed){
+            const position=playerCoordinates();
+            const contact=infiniteWorld.nearby().find(place=>['workshop','garage','fuel','village','hotel'].includes(place.kind)&&Math.abs(place.z-position.z)<22);
+            caretaker.root.visible=state.started&&!!contact;
+            if(contact){
+                const pace=(Math.sin(elapsed*.55)+1)*.5;
+                caretaker.root.position.set(contact.x+pace*2.2-1.1,0,contact.z+2.6);
+                caretaker.root.rotation.y=Math.cos(elapsed*.55)>0?-Math.PI/2:Math.PI/2;
+                caretaker.pose(.25,.21,0,0);
+            }
+            localContact=contact;
+            L('world-contact').hidden=!state.onFoot||state.paused||!contact||Math.hypot(caretaker.root.position.x-position.x,caretaker.root.position.z-position.z)>3.8;
+        }
+        L('world-contact').onclick=()=>{
+            if(!localContact||L('world-contact').hidden||!canUseView())return;
+            if(['workshop','garage','fuel'].includes(localContact.kind)){
+                damage=0;showSubtitle('MECÂNICA · carroceria restaurada. Consulte o mapa para voltar à rodovia.',3900);
+            }else showSubtitle('MORADOR · siga o ramal. À noite, procure as luzes junto às entradas.',3900);
+        };
         const viewRig=MP98Infinite.cameraRig(THREE,camera,scene,state,cameraBlock);
         let runPressed=false,runTouch=false,photoPointer=null;
         const canUseView=()=>state.started&&!state.paused&&!awakening.isOpen()&&chatDialog.hidden&&
@@ -6054,9 +6090,53 @@ const awakening = (()=>{
         canvas.addEventListener('pointerdown',event=>{if(viewRig.photo()){photoPointer=event.pointerId;canvas.setPointerCapture(event.pointerId);}});
         canvas.addEventListener('pointermove',event=>{if(photoPointer===event.pointerId)viewRig.orbit(event.movementX,event.movementY);});
         for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{photoPointer=null;});
+        const feedback=L('world-haptics'),training=L('world-training'),trainingLine=L('world-training-step');
+        feedback.checked=localStorage.getItem('mp98.vibration')==='1';
+        feedback.onchange=()=>localStorage.setItem('mp98.vibration',feedback.checked?'1':'0');
+        for(const id of ['m-up','m-down','world-jump','btn-exit-enter']){
+            L(id).addEventListener('pointerdown',event=>{if(event.pointerType==='touch'&&feedback.checked)navigator.vibrate?.(18);});
+        }
+        let lesson=localStorage.getItem('mp98.training')==='done'?-1:0,lastLesson=-2;
+        function finishTraining(){lesson=-1;localStorage.setItem('mp98.training','done');training.hidden=true;}
+        L('world-training-skip').onclick=finishTraining;
+        L('world-training-replay').onclick=()=>{lesson=0;lastLesson=-2;setPaused(false);};
+        function updateTraining(){
+            if(lesson===0&&state.speed>3)lesson=1;
+            if(lesson===1&&(state.onFoot||viewRig.mode()!=='cabin'))lesson=2;
+            if(lesson===2&&waypoint)finishTraining();
+            training.hidden=lesson<0||!state.started||state.paused||!mapPanel.hidden||awakening.isOpen()||viewRig.photo();
+            if(lesson===lastLesson||lesson<0)return;
+            lastLesson=lesson;
+            trainingLine.textContent=['Acelere para sair. Use as setas ou os pedais na tela.',
+                'Experimente a câmera em Comandos [C] ou estacione e saia [E].',
+                'Abra o mapa [M] e trace uma rota até um destino.'][lesson];
+        }
+        const garageCanvas=L('drive-preview');
+        let garageDragAngle=null,garagePointer=null,garageLastX=0;
+        garageCanvas.addEventListener('pointerdown',event=>{
+            garagePointer=event.pointerId;garageLastX=event.clientX;
+            garageDragAngle??=simulationTime*.21;
+            garageCanvas.setPointerCapture(event.pointerId);
+        });
+        garageCanvas.addEventListener('pointermove',event=>{
+            if(event.pointerId!==garagePointer)return;
+            garageDragAngle+=(event.clientX-garageLastX)*.012;garageLastX=event.clientX;
+        });
+        for(const event of ['pointerup','pointercancel','lostpointercapture'])garageCanvas.addEventListener(event,()=>{garagePointer=null;});
+        garageCanvas.addEventListener('keydown',event=>{
+            if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+            event.preventDefault();garageDragAngle=(garageDragAngle??simulationTime*.21)+(event.key==='ArrowLeft'?-.18:.18);
+        });
         let previousGlass, previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
         const simulationStep=1/60;
         let simulationDebt=0, simulationTime=0;
+        document.addEventListener('visibilitychange',()=>{
+            clearDrive();runPressed=false;photoPointer=null;
+            simulationDebt=0;lastTime=performance.now();
+            if(document.hidden){if(state.started)leagueSave();return;}
+            if(state.started&&state.mpConnected&&radio.joined&&mpSocket?.readyState===WebSocket.OPEN)
+                mpSocket.send(JSON.stringify({type:'ping',stamp:performance.now()}));
+        });
         function animate(now) {
             try {
                 const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -6079,12 +6159,12 @@ const awakening = (()=>{
                     });
                     simulationDebt-=simulationStep;
                 }
-                if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500)){leagueRender();refreshGps();}
+                if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500)){leagueRender();refreshGps();updateTraining();refreshContact(now*.001);}
                 if(awakening.shouldRender(now)){
-                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);
+                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);traffic.update(position.z,simulationTime,state.started);
                     aeroView();awakening.draw(viewRig.active(dt,now*.001));
                     if(!state.started&&previewCtx&&now-previewLast>85){
-                        previewLast=now;previewCtx.drawImage(canvas,0,0,426,240);
+                        previewLast=now;previewCtx.drawImage(canvas,0,0,426,240);L('garage-loading').hidden=true;
                     }
                 }
 

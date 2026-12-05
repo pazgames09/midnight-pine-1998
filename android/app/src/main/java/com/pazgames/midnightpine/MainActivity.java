@@ -7,8 +7,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.WindowInsetsController;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -45,6 +47,14 @@ public final class MainActivity extends Activity {
                     || target.getPort() != allowedPort;
             }
 
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (!request.isForMainFrame() || OFFLINE_HOST.equals(allowedHost) || isFinishing()) return;
+                new AlertDialog.Builder(MainActivity.this).setTitle("Servidor indisponível")
+                    .setMessage("Verifique a conexão ou inicie a versão local.")
+                    .setPositiveButton("Tentar novamente", (dialog, which) -> view.reload())
+                    .setNegativeButton("Jogar localmente", (dialog, which) -> playOffline()).show();
+            }
+
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 final Uri url = request.getUrl();
                 if (!OFFLINE_HOST.equals(url.getHost())) return null;
@@ -69,13 +79,17 @@ public final class MainActivity extends Activity {
         chooseMode();
     }
 
+    private void playOffline() {
+        allowedHost = OFFLINE_HOST;
+        allowedPort = -1;
+        game.loadUrl("https://" + OFFLINE_HOST + "/index.html");
+    }
+
     private void chooseMode() {
-        new AlertDialog.Builder(this).setTitle("Midnight Pine 1998 · Reborn 3.0")
+        new AlertDialog.Builder(this).setTitle("Midnight Pine 1998 · Infinite World 4.0")
             .setItems(new String[]{"Jogar localmente", "Conectar ao servidor web"}, (dialog, item) -> {
                 if (item == 0) {
-                    allowedHost = OFFLINE_HOST;
-                    allowedPort = -1;
-                    game.loadUrl("https://" + OFFLINE_HOST + "/index.html");
+                    playOffline();
                 } else {
                     chooseServer();
                 }
@@ -137,7 +151,17 @@ public final class MainActivity extends Activity {
         else chooseMode();
     }
 
-    @Override protected void onPause() { game.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); game.onResume(); }
+    @Override protected void onPause() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        game.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        game.onResume();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        fullscreen();
+    }
     @Override protected void onDestroy() { game.destroy(); super.onDestroy(); }
 }

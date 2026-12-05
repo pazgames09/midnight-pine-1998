@@ -430,7 +430,7 @@ function checkConvoys() {
   for(const [name,room] of rooms) {
     const groups=new Map();
     for(const client of room.values()){
-      if(!client.convoy||!client.state.playing||client.state.paused||client.state.onFoot)continue;
+      if(!client.convoy||!client.lastMotionAccepted||Date.now()-client.state.lastUpdate>4500||!client.state.playing||client.state.paused||client.state.onFoot)continue;
       if(!groups.has(client.convoy))groups.set(client.convoy,[]);
       groups.get(client.convoy).push(client);
     }
@@ -442,10 +442,11 @@ function checkConvoys() {
       const members=team.map(c=>c.id).sort().join(',');
       active.add(key);
       const old=convoyEvents.get(key);
-      if(!old||old.members!==members){convoyEvents.set(key,{start:anchor,members});continue;}
+      if(!old||old.members!==members||Math.abs(anchor-old.anchor)>155){convoyEvents.set(key,{start:anchor,anchor,members});continue;}
+      old.anchor=anchor;
       if(old.start-anchor<450)continue;
       for(const client of team){client.convoyCompleted=true;send(client.ws,{type:'convoy_complete',code,distance:450});}
-      convoyEvents.set(key,{start:anchor,members});
+      convoyEvents.set(key,{start:anchor,anchor,members});
     }
   }
   for(const key of convoyEvents.keys())if(!active.has(key))convoyEvents.delete(key);

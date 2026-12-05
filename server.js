@@ -99,7 +99,7 @@ async function initDB(){
 }
 const GARAGE_PRICES=Object.freeze({teslaRoadster:12000,mclarenP1:8500,nissanR34:4500});
 const GARAGE_IDS=['teslaRoadster','mclarenP1','nissanR34'];
-function allowedCar(c,raw){const n=Math.round(finiteNumber(raw,0,0,7));return n<5||c.ownedCars?.includes(GARAGE_IDS[n-5])?n:0;}
+function allowedCar(c,raw){const n=Math.round(finiteNumber(raw,0,0,9));return n<5||n>=8||c.ownedCars?.includes(GARAGE_IDS[n-5])?n:0;}
 function accountView(a){const meters=Number(a.meters);return {username:a.username,meters,wallet:Number(a.wallet),wins:Math.floor(meters/100000),admin:a.is_admin===true,ownedCars:Array.isArray(a.owned_cars)?a.owned_cars:[]};}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}
 function readBody(req){return new Promise((resolve,reject)=>{let total=0,chunks=[];req.on('data',c=>{total+=c.length;if(total>4096){chunks=[];return;}chunks.push(c);});req.on('end',()=>{if(total>4096)return reject(new Error('Solicitação muito grande.'));try{const v=JSON.parse(Buffer.concat(chunks).toString());if(!v||typeof v!=='object'||Array.isArray(v))throw Error();resolve(v);}catch(_){reject(new Error('Dados inválidos.'));}});req.on('error',reject);});}

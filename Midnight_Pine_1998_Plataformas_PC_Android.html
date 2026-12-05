@@ -1287,7 +1287,7 @@ body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-spee
     <div id="top-controls" aria-label="Comandos do veículo">
         <div class="cockpit-quick"><button class="retro-btn" id="btn-exit-enter">SAIR [E]</button><button class="retro-btn" id="btn-beam">FAROL [F]</button><button id="cockpit-actions-toggle" class="retro-btn" type="button" aria-expanded="false" aria-controls="cockpit-actions" aria-label="Mais comandos">•••</button><button class="retro-btn" id="btn-pause">II PAUSA</button></div>
         <div id="world-photo-controls" hidden><span>Arraste para orbitar</span><button id="world-photo-out" class="retro-btn">−</button><button id="world-photo-in" class="retro-btn">+</button><button id="world-photo-exit" class="retro-btn">Voltar ao jogo</button></div>
-        <div id="cockpit-actions" hidden><button class="retro-btn" id="world-camera">CÂMERA [C]</button><button class="retro-btn" id="world-photo">FOTO [P]</button><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
+        <div id="cockpit-actions" hidden><button class="retro-btn" id="world-signal">SETAS</button><button class="retro-btn" id="world-service">REVISÃO</button><button class="retro-btn" id="world-camera">CÂMERA [C]</button><button class="retro-btn" id="world-photo">FOTO [P]</button><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
     </div>
 
     <!-- Botão Contextual de Interação (Sair, Entrar no Carro, Geladeira Monster, Caixa, Conversar) -->
@@ -1399,7 +1399,9 @@ body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-spee
                 </div>
                 <button class="retro-btn" id="btn-next-car-start" style="padding: 10px 12px; font-size: 18px;">▶</button>
             </div>
-            <div id="garage-market" class="garage-market"><div class="garage-market-line"><span id="garage-availability">VEÍCULO INICIAL</span><strong id="garage-price">GRÁTIS</strong></div><div class="garage-gauge"><i id="garage-gauge-fill"></i></div><button type="button" class="league-btn primary" id="garage-buy" hidden>COMPRAR VEÍCULO</button><div id="garage-market-note" role="status">Selecione um veículo para ver os detalhes.</div></div></section>
+            <div id="garage-market" class="garage-market"><div class="garage-market-line"><span id="garage-availability">VEÍCULO INICIAL</span><strong id="garage-price">GRÁTIS</strong></div><div class="garage-gauge"><i id="garage-gauge-fill"></i></div><button type="button" class="league-btn primary" id="garage-buy" hidden>COMPRAR VEÍCULO</button><div id="garage-market-note" role="status">Selecione um veículo para ver os detalhes.</div><div class="world-livery"><label>Pintura <input id="world-paint" type="color" value="#486071"></label>
+<label>Rodas <input id="world-rims" type="color" value="#9baab8"></label>
+<button id="world-panels" class="retro-btn" aria-pressed="false">PORTAS E CAPÔ</button></div></div></section>
             <section class="mp-tab-panel" id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden><section id="league-panel"><div class="league-top"><div><div class="league-kicker">TEMPORADA 01 • ROAD LEAGUE</div><div class="league-title">Sua jornada começa aqui.</div></div><span id="league-account" class="league-caption">CONVIDADO • SEM SAVE ONLINE</span></div><div class="league-stats"><div class="league-stat"><small>KM RODADOS</small><strong id="league-km">0.00</strong></div><div class="league-stat"><small>WINS</small><strong id="league-wins">0</strong><small id="league-tier">RECRUTA</small></div><div class="league-stat"><small>SALDO</small><strong id="league-money">$65.00</strong></div></div><div class="league-track"><i id="league-fill"></i></div><div class="league-progress"><span id="league-next">100 km para a próxima Win</span><span>$30 / KM</span></div><div class="league-actions"><button type="button" class="league-btn primary" id="league-login">ENTRAR / CADASTRAR</button><button type="button" class="league-btn" id="league-rank">RANKING GLOBAL</button><button type="button" class="league-btn" id="dev-open" hidden>◇ DESENVOLVEDOR</button><button type="button" class="league-btn" id="league-logout" hidden>SAIR DA CONTA</button></div><div class="league-note" id="league-status" role="status">Crie sua conta para salvar e participar do ranking. Você também pode jogar como convidado.</div></section></section>
             <section class="mp-tab-panel" id="panel-online" role="tabpanel" aria-labelledby="tab-online" hidden><div class="mp-section-heading">Jogue com amigos</div><div class="mp-panel">
                 <div class="mp-row">
@@ -2364,7 +2366,13 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
 ,
             {"id": "teslaRoadster", "name": "6. TESLA ROADSTER // AERO", "maxKmh": 390, "maxSpeed": 94, "accel": 33, "steerRate": 1.48, "fuelBurn": 1.15, "bodyColor": 14477552, "accentColor": 6482687, "dashColor": 1516591, "enginePitch": 1.25, "hasWing": false, "specialName": "AERO FLIGHT", "specialDuration": 12, "specialCooldown": 26, "price": 12000, "specsText": "390 KM/H • ESPECIAL [V]: VOO RASANTE POR 12s"},
             {"id": "mclarenP1", "name": "7. McLAREN P1", "maxKmh": 365, "maxSpeed": 88, "accel": 32, "steerRate": 1.62, "fuelBurn": 1.45, "bodyColor": 16091943, "accentColor": 1580067, "dashColor": 1513756, "enginePitch": 1.55, "hasWing": true, "specialName": "BOOST HÍBRIDO", "specialDuration": 8, "specialCooldown": 16, "price": 8500, "specsText": "365 KM/H • ESPECIAL [V]: BOOST HÍBRIDO"},
-            {"id": "nissanR34", "name": "8. NISSAN SKYLINE GT-R R34", "maxKmh": 285, "maxSpeed": 69, "accel": 25, "steerRate": 1.65, "fuelBurn": 1.2, "bodyColor": 2252236, "accentColor": 10996223, "dashColor": 1383204, "enginePitch": 1.24, "hasWing": true, "specialName": "TRAÇÃO ATTESA", "specialDuration": 12, "specialCooldown": 18, "price": 4500, "specsText": "285 KM/H • ESPECIAL [V]: TRAÇÃO ATTESA"}
+            {"id": "nissanR34", "name": "8. NISSAN SKYLINE GT-R R34", "maxKmh": 285, "maxSpeed": 69, "accel": 25, "steerRate": 1.65, "fuelBurn": 1.2, "bodyColor": 2252236, "accentColor": 10996223, "dashColor": 1383204, "enginePitch": 1.24, "hasWing": true, "specialName": "TRAÇÃO ATTESA", "specialDuration": 12, "specialCooldown": 18, "price": 4500, "specsText": "285 KM/H • ESPECIAL [V]: TRAÇÃO ATTESA"},
+            {id:'pineUtility',name:'9. PAZGAMES PINHAL 4×4',maxKmh:148,maxSpeed:41,accel:15,steerRate:1.36,
+              fuelBurn:.84,bodyColor:0x56786a,accentColor:0xe1c194,specsText:'148 KM/H · UTILITÁRIO · TRAÇÃO EM TERRA',
+              specialName:'Farol de serviço',specialDuration:18,specialCooldown:39},
+            {id:'pineHauler',name:'10. PAZGAMES SERRA 600',maxKmh:112,maxSpeed:31,accel:11,steerRate:1.0,
+              fuelBurn:1.18,bodyColor:0xc6a679,accentColor:0x885b46,specsText:'112 KM/H · CAMINHÃO LEVE',
+              specialName:'Farol de serviço',specialDuration:20,specialCooldown:43}
         ];
 
         const MONSTER_FLAVORS = [
@@ -2536,7 +2544,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             L('league-hud').textContent=km.toFixed(2)+' KM • '+wins+' WINS • '+((total%100000)/1000).toFixed(1)+'/100 KM • '+league.saveStatus;
         }
         let garageBrowse=0, garageBusy=false;
-        function garageOwned(index){return index<5||!!league.account?.ownedCars?.includes(CAR_CATALOG[index]?.id);}
+        function garageOwned(index){return index<5||index>=8||!!league.account?.ownedCars?.includes(CAR_CATALOG[index]?.id);}
         function garageMarketRender(){
             const spec=CAR_CATALOG[garageBrowse]||CAR_CATALOG[0],owned=garageOwned(garageBrowse),buy=L('garage-buy');
             L('garage-availability').textContent=owned?'NA SUA GARAGEM':'VEÍCULO PREMIUM • BLOQUEADO';
@@ -4092,7 +4100,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             );
             state.walkYaw = state.carYaw;
             state.walkPitch = 0;
-            viewRig.stepOut();
+            viewRig.stepOut();doorTime=1.15;
 
             audio.playCarDoor(true);
             updateControlLayoutForMode();
@@ -4107,6 +4115,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 return;
             }
 
+            doorTime=.85;
             state.onFoot = false;
             state.registerOpen = false;
             state.npcModalOpen = false;
@@ -4442,7 +4451,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             const detail=new THREE.MeshStandardMaterial({color:spec.accentColor,roughness:.4,metalness:.35});
             const lens=new THREE.MeshStandardMaterial({color:0x53646a,roughness:.19,metalness:.46});
             const glow=new THREE.MeshBasicMaterial({color:0x67eaff});
-            const shapes={sedan98:[.78,.80,.78,1.47,.22],porsche911:[.82,.72,.84,1.34,.25],ferrariF40:[.84,.68,.88,1.26,.30],lamboDiablo:[.87,.58,.91,1.20,.36],bugattiEB110:[.84,.65,.90,1.27,.25],teslaRoadster:[.86,.60,.88,1.23,.15],mclarenP1:[.86,.58,.92,1.22,.32],nissanR34:[.82,.80,.82,1.43,.19]};
+            const shapes={sedan98:[.78,.80,.78,1.47,.22],porsche911:[.82,.72,.84,1.34,.25],ferrariF40:[.84,.68,.88,1.26,.30],lamboDiablo:[.87,.58,.91,1.20,.36],bugattiEB110:[.84,.65,.90,1.27,.25],teslaRoadster:[.86,.60,.88,1.23,.15],mclarenP1:[.86,.58,.92,1.22,.32],nissanR34:[.82,.80,.82,1.43,.19],pineUtility:[.96,.99,1.03,1.83,.13],pineHauler:[1.03,1.24,1.01,2.19,.13]};
             const [w,nose,rear,roof,tail]=shapes[spec.id]||shapes.sedan98;
             function box(a,b,c,x,y,z,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),mat);m.position.set(x,y,z);group.add(m);return m;}
             // Octagonal cross-sections along Z with beveled shoulders and tapered nose.
@@ -4456,7 +4465,23 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             box(.31,.115,.023,0,.48,1.994,plates);
             box(w*1.55,.10,.12,0,.34,-2.01,trim);box(w*1.56,.13,.14,0,.35,1.94,trim);
             box(w*.75,.12,.035,0,.47,-2.025,trim);
+            const vehicle={wheels:[],doors:[],paint,alloy,brake:red,headlight:bright,signals:[],spin:0};
+            const wheelGeo=new THREE.CylinderGeometry(.33,.33,.235,14);
+            const rimGeo=new THREE.CylinderGeometry(.22,.22,.248,10);
+            const fastenerGeo=new THREE.BoxGeometry(.05,.10,.04);
+            const signalMat=[new THREE.MeshBasicMaterial({color:0x59321a}),new THREE.MeshBasicMaterial({color:0x59321a})];
+            function hinge(mesh,x,y,z){
+                const pivot=new THREE.Group();pivot.position.set(x,y,z);group.add(pivot);
+                mesh.position.sub(pivot.position);pivot.add(mesh);
+                return pivot;
+            }
             for(const side of [-1,1]){
+                const door=box(.055,.29,1.05,side*w*1.015,.66,.01,paint);
+                vehicle.doors.push(hinge(door,side*w,.66,-.53));
+                vehicle.signals.push(signalMat[side>0?1:0]);
+                box(.17,.068,.06,side*w*.88,rear-.12,1.948,signalMat[side>0?1:0]);
+                box(.15,.068,.06,side*w*.87,nose-.12,-2.01,signalMat[side>0?1:0]);
+                box(.025,.075,.16,side*w*1.056,1.02,-.41,lens);
                 box(.09,.12,2.65,side*w,.37,0,trim);box(.05,.055,.84,side*w*.96,.76,.07,detail);
                 const lamp=box(spec.id==='mclarenP1'?.34:.46,.065,.055,side*w*.57,nose-.13,-1.99,bright);lamp.rotation.z=side*(spec.id==='mclarenP1'?.30:.08);
                 box(.46,.11,.064,side*w*.54,rear-.10,1.91,lens);
@@ -4466,18 +4491,29 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 box(.15,.11,.24,side*w*.98,1.02,-.41,paint);
                 box(.055,.16,.4,side*w*.99,.58,.64,trim);
                 for(const z of [-1.21,1.16]){
-                    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.33,.33,.235,16),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(side*w,.33,z);group.add(wheel);
-                    const rim=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,.245,12),alloy);rim.rotation.z=Math.PI/2;rim.position.copy(wheel.position);group.add(rim);
-                    const hub=new THREE.Mesh(new THREE.CylinderGeometry(.065,.065,.255,10),trim);hub.rotation.z=Math.PI/2;hub.position.copy(wheel.position);group.add(hub);
+                    const carrier=new THREE.Group(), rotor=new THREE.Group();
+                    carrier.position.set(side*w,.33,z);carrier.add(rotor);group.add(carrier);
+                    for(const [geometry,material] of [[wheelGeo,rubber],[rimGeo,alloy]]){
+                        const part=new THREE.Mesh(geometry,material);part.rotation.z=Math.PI/2;rotor.add(part);
+                    }
+                    const fastener=new THREE.Mesh(fastenerGeo,trim);fastener.position.set(side*.13,.105,0);
+                    rotor.add(fastener);
+                    vehicle.wheels.push({carrier,rotor,front:z<0,side});
+
                 }
                 if(spec.hasWing)box(.075,.30,.14,side*w*.62,rear+.12,1.53,trim);
             }
             if(spec.hasWing)box(w*1.95,.075,.32,0,rear+.29,1.53,detail);
             if(spec.id==='teslaRoadster'){box(1.32,.035,.09,0,.39,1.97,glow);box(1.32,.035,.09,0,.39,-2.02,glow);for(const x of [-.52,.52])box(.25,.045,.66,x,.24,0,glow);}
             if(spec.id==='ferrariF40'||spec.id==='nissanR34')box(.14,.025,.94,0,nose+.02,-1.12,detail);
+            vehicle.hood=hinge(box(w*1.32,.045,.72,0,nose+.023,-1.29,paint),0,nose+.02,-.93);
+            vehicle.trunk=hinge(box(w*1.32,.048,.49,0,rear+.023,1.45,paint),0,rear+.02,1.20);
+            if(spec.id==='pineHauler')box(w*1.84,.64,1.42,0,1.012,1.12,detail);
+            if(spec.id==='pineUtility'){box(w*1.43,.13,.76,0,roof+.05,.27,trim);box(w*1.75,.15,.24,0,.5,-2.05,trim);}
+            group.userData.vehicle=vehicle;
             // Batch the rigid shell by material. The interior still uses its original animated meshes.
             const batches=new Map();
-            for(const part of [...group.children]){
+            for(const part of [...group.children].filter(child=>child.isMesh)){
                 part.updateMatrix();
                 const source=part.geometry;
                 const geometry=source.index?source.toNonIndexed():source;
@@ -4505,7 +4541,40 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
         let aeroExterior=null,aeroModel=-1,aeroHidden=null;
         const aeroLight=new THREE.PointLight(0xd0e6ff,1.8,9);aeroLight.position.set(-2,3,-3);aeroLight.visible=false;carGroup.add(aeroLight);
         function syncAeroExterior(index){if(aeroModel===index)return;if(aeroExterior){carGroup.remove(aeroExterior);disposeAero(aeroExterior);}aeroModel=index;aeroExterior=buildAeroExterior(CAR_CATALOG[index]||CAR_CATALOG[0]);aeroExterior.visible=false;carGroup.add(aeroExterior);}
-        function aeroView(){const exterior=!state.started||state.onFoot;syncAeroExterior(!state.started?garageBrowse:state.selectedCarIndex);if(exterior&&!aeroHidden){aeroHidden=new Map();for(const o of carGroup.children){if(o!==aeroExterior&&(o.isMesh||o.isGroup)){aeroHidden.set(o,o.visible);o.visible=false;}}}else if(!exterior&&aeroHidden){for(const [o,v] of aeroHidden)o.visible=v;aeroHidden=null;applySelectedCarVisuals();}if(aeroExterior)aeroExterior.visible=exterior;aeroLight.visible=!state.started;}
+        let openPanels=false, doorTime=0, damage=0, turnSignal=0;
+        const customPaint=L('world-paint'),customRims=L('world-rims');
+        let useCustomPaint=false;
+        for(const field of [customPaint,customRims]){
+            const stored=localStorage.getItem('mp98.'+field.id);
+            if(/^#[a-f0-9]{6}$/i.test(stored||'')){field.value=stored;if(field===customPaint)useCustomPaint=true;}
+            field.oninput=()=>{if(field===customPaint)useCustomPaint=true;localStorage.setItem('mp98.'+field.id,field.value);aeroView();};
+        }
+        L('world-panels').onclick=()=>{openPanels=!openPanels;L('world-panels').setAttribute('aria-pressed',String(openPanels));};
+        L('world-signal').onclick=()=>{turnSignal=turnSignal===0?-1:turnSignal===-1?1:0;L('world-signal').textContent=turnSignal===-1?'SETA ESQUERDA':turnSignal===1?'SETA DIREITA':'SETAS';};
+        L('world-service').onclick=()=>{
+            if(Math.abs(state.distanceZ-state.activeStationZ)>23||state.speed>1.8){showSubtitle('Estacione no posto para revisar o veículo.',2400);return;}
+            damage=0;showSubtitle('REVISÃO • carroceria restaurada.',2400);
+        };
+        function animateVehicle(model, dt, data) {
+            const rig=model.userData.vehicle, ease=1-Math.exp(-dt*11);
+            rig.spin=(rig.spin+data.speed*dt/.33)%(Math.PI*2);
+            for(const {carrier,rotor,front,side} of rig.wheels){
+                rotor.rotation.x=-rig.spin;
+                carrier.rotation.y=front?-data.steer*.43:0;
+                carrier.position.y=.33 + Math.sin(rig.spin*.75+side+(front?0:2))*data.bounce;
+            }
+            for(let i=0;i<rig.doors.length;i++){
+                const pivot=rig.doors[i], target=(i?1:-1)*(data.open?1.02:i?0:data.door);
+                pivot.rotation.y+=(target-pivot.rotation.y)*ease;
+            }
+            rig.hood.rotation.x+=((data.open?.58:0)-rig.hood.rotation.x)*ease;
+            rig.trunk.rotation.x+=((data.open?-.72:0)-rig.trunk.rotation.x)*ease;
+            rig.brake.color.setHex(data.brake?0xff2831:0x781226);
+            rig.signals.forEach((material,i)=>material.color.setHex(data.signal=== (i?1:-1)&&data.flash?0xff9d28:0x59321a));
+            if(data.paint)rig.paint.color.set(data.paint).multiplyScalar(1-data.damage*.40);
+            if(data.rims)rig.alloy.color.set(data.rims);
+        }
+        function aeroView(){const exterior=!state.started||state.onFoot||viewRig.photo()||['chase','cinema','hood'].includes(viewRig.mode());syncAeroExterior(!state.started?garageBrowse:state.selectedCarIndex);if(exterior&&!aeroHidden){aeroHidden=new Map();for(const o of carGroup.children){if(o!==aeroExterior&&(o.isMesh||o.isGroup)){aeroHidden.set(o,o.visible);o.visible=false;}}}else if(!exterior&&aeroHidden){for(const [o,v] of aeroHidden)o.visible=v;aeroHidden=null;applySelectedCarVisuals();}if(aeroExterior)aeroExterior.visible=exterior;aeroLight.visible=!state.started;}
         function syncGarageUI() {
             ['start', 'pause'].forEach(suffix => {
                 const spec=CAR_CATALOG[suffix==='start'&&!state.started?garageBrowse:state.selectedCarIndex]||CAR_CATALOG[0];
@@ -5168,7 +5237,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     const isOffroad = !inStationLot && Math.abs(offsetFromRoad) > ROAD_HALF_WIDTH;
 
                     const awdActive = (carSpec.id === 'porsche911'||carSpec.id==='nissanR34') && state.specialActiveTimer > 0;
-                    if (isOffroad && !awdActive && state.flightHeight<.7 && state.speed > 12) {
+                    if (isOffroad && carSpec.id!=='pineUtility' && !awdActive && state.flightHeight<.7 && state.speed > 12) {
                         state.speed -= 14 * dt;
                     }
 
@@ -5177,7 +5246,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     const speedKmh = (state.speed / carSpec.maxSpeed) * carSpec.maxKmh;
                     const gear = speedKmh < 12 ? 1 : Math.min(5, Math.floor(speedKmh / (carSpec.maxKmh / 5)) + 1);
 
-                    const steerMult = awakening.grip() * carSpec.steerRate * (buffId === 'original' ? 1.25 : 1.0) * (awdActive ? 1.2 : 1.0);
+                    const steerMult = (1-damage*.21) * awakening.grip() * (isOffroad?(carSpec.id==='pineUtility'?.97:.78):1) * carSpec.steerRate * (buffId === 'original' ? 1.25 : 1.0) * (awdActive ? 1.2 : 1.0);
                     const targetSteer = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
                     state.steer += (targetSteer - state.steer) * Math.min(1, dt * 8.5);
                     steeringGroup.rotation.z = state.steer * 0.95;
@@ -5199,6 +5268,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                         state.carX = maxLeftLimit;
                         state.carYaw *= -0.3;
                         if (state.speed > 6) {
+                            damage=Math.min(1,damage+state.speed*.006);
                             state.speed *= 0.45;
                             audio.playImpact();
                             showSubtitle(atCityZone ? 'Cuidado com o meio-fio da cidade!' : 'Você raspou nos pinheiros da esquerda!', 2400);
@@ -5207,6 +5277,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                         state.carX = maxRightLimit;
                         state.carYaw *= -0.3;
                         if (state.speed > 6) {
+                            damage=Math.min(1,damage+state.speed*.006);
                             state.speed *= 0.45;
                             audio.playImpact();
                             showSubtitle(atStationZone ? 'Cuidado com as bombas de gasolina!' : (atCityZone ? 'Cuidado com a calçada da cidade!' : 'Você raspou nos pinheiros da direita!'), 2400);
@@ -5241,7 +5312,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     camera.rotation.x = state.lookPitch - bump * 0.6;
 
                     // Farol de Milha Auxiliar (Sedã 1998) ou Ultra White
-                    const extraBeam = (carSpec.id === 'sedan98' && state.specialActiveTimer > 0) || buffId === 'ultra_white';
+                    const extraBeam = (['sedan98','pineUtility','pineHauler'].includes(carSpec.id) && state.specialActiveTimer > 0) || buffId === 'ultra_white';
                     leftHeadlight.intensity = (state.highBeam ? 5.2 : 3.2) + (extraBeam ? 2.4 : 0);
                     rightHeadlight.intensity = (state.highBeam ? 5.2 : 3.2) + (extraBeam ? 2.4 : 0);
                     leftHeadlight.distance = (state.highBeam ? 115 : 82) + (extraBeam ? 45 : 0);
@@ -5843,6 +5914,14 @@ const awakening = (()=>{
                     updateSimulation(simulationStep,simulationTime);
                     awakening.frame(simulationStep,simulationTime);
                     viewRig.update(simulationStep);
+                    doorTime=Math.max(0,doorTime-simulationStep);
+                    if(aeroExterior?.visible)animateVehicle(aeroExterior,simulationStep,{
+                        speed:state.speed,steer:state.steer,bounce:Math.min(.08,Math.abs(suspension)),
+                        open:!state.started&&openPanels,door:Math.min(1,doorTime*2),
+                        brake:keys.down,signal:turnSignal,flash:Math.floor(simulationTime*3)%2===0,
+                        paint:useCustomPaint?customPaint.value:CAR_CATALOG[aeroModel].bodyColor,
+                        rims:customRims.value,damage
+                    });
                     simulationDebt-=simulationStep;
                 }
                 if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500))leagueRender();

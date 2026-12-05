@@ -1169,6 +1169,14 @@ body:not(.mp98-playing) #aw-bar,body.mp98-paused #aw-bar{visibility:hidden!impor
 body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-speed,#mobile-controls,#subtitle-box,#context-action-bar){visibility:hidden!important}
 #world-run[aria-pressed=true]{background:#205c54}
 #walk-dpad{grid-auto-rows:clamp(32px,6vh,44px)}
+</style><style>
+#world-map{position:absolute;z-index:60;inset:7% auto auto 50%;transform:translateX(-50%);width:min(560px,92%);max-height:86%;overflow:auto;background:#0b1c24f5;border:1px solid #8fb8ac;padding:14px;border-radius:12px;color:#ecf4ee}
+#world-map header{display:flex;justify-content:space-between;align-items:center}
+#world-map h2{font:700 20px Arial;margin:0}
+#world-map-canvas{display:block;width:100%;max-height:30vh;margin:8px 0;background:#10252a;object-fit:contain}
+#world-map-sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:5px;margin:8px 0}
+#world-gps{position:absolute;z-index:11;left:50%;top:7%;transform:translateX(-50%);padding:5px 10px;background:#0b1720c9;color:#d3f4db;border-radius:5px}
+body.world-photo #world-gps{display:none}
 </style></head>
 <body>
 
@@ -1286,8 +1294,13 @@ body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-spee
     <!-- Barra Superior Direita -->
     <div id="top-controls" aria-label="Comandos do veículo">
         <div class="cockpit-quick"><button class="retro-btn" id="btn-exit-enter">SAIR [E]</button><button class="retro-btn" id="btn-beam">FAROL [F]</button><button id="cockpit-actions-toggle" class="retro-btn" type="button" aria-expanded="false" aria-controls="cockpit-actions" aria-label="Mais comandos">•••</button><button class="retro-btn" id="btn-pause">II PAUSA</button></div>
-        <div id="world-photo-controls" hidden><span>Arraste para orbitar</span><button id="world-photo-out" class="retro-btn">−</button><button id="world-photo-in" class="retro-btn">+</button><button id="world-photo-exit" class="retro-btn">Voltar ao jogo</button></div>
-        <div id="cockpit-actions" hidden><button class="retro-btn" id="world-signal">SETAS</button><button class="retro-btn" id="world-service">REVISÃO</button><button class="retro-btn" id="world-camera">CÂMERA [C]</button><button class="retro-btn" id="world-photo">FOTO [P]</button><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
+        <section id="world-map" hidden role="dialog" aria-modal="true" aria-labelledby="world-map-title">
+<header><h2 id="world-map-title">Mapa da rodovia</h2><button class="retro-btn" id="world-map-close">Fechar</button></header>
+<canvas id="world-map-canvas" width="460" height="210" aria-label="Regiões e rodovia"></canvas>
+<div id="world-map-sites"></div><button class="retro-btn" id="world-gps-off">Limpar rota</button>
+</section><output id="world-gps" hidden aria-live="off"></output>
+<div id="world-photo-controls" hidden><span>Arraste para orbitar</span><button id="world-photo-out" class="retro-btn">−</button><button id="world-photo-in" class="retro-btn">+</button><button id="world-photo-exit" class="retro-btn">Voltar ao jogo</button></div>
+        <div id="cockpit-actions" hidden><button class="retro-btn" id="world-map-open">MAPA [M]</button><button class="retro-btn" id="world-signal">SETAS</button><button class="retro-btn" id="world-service">REVISÃO</button><button class="retro-btn" id="world-camera">CÂMERA [C]</button><button class="retro-btn" id="world-photo">FOTO [P]</button><div class="cockpit-drawer-title">COMANDOS <span>MP98</span></div><button class="retro-btn active" id="btn-wiper">LIMPADOR [R]</button><button class="retro-btn" id="btn-dome">LUZ [L]</button><button class="retro-btn" id="btn-radio">RÁDIO [M]</button><button class="retro-btn" id="btn-center">CENTRO</button><button class="retro-btn" id="btn-drink-can">BEBER [B] (1)</button><button class="retro-btn" id="chat-open" hidden>CHAT [T]</button></div><button class="retro-btn" id="ghost-stop" hidden>SAIR DA OBSERVAÇÃO</button>
     </div>
 
     <!-- Botão Contextual de Interação (Sair, Entrar no Carro, Geladeira Monster, Caixa, Conversar) -->
@@ -5064,7 +5077,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 if(lastClockLabel!==label){lastClockLabel=label;L('hud-clock').textContent=label;}
             }
 
-            ghostFrame();const motionLocked=viewRig.photo()||performance.now()<ghost.freezeUntil||!!ghost.spectate||!chatDialog.hidden;
+            ghostFrame();const motionLocked=!mapPanel.hidden||viewRig.photo()||performance.now()<ghost.freezeUntil||!!ghost.spectate||!chatDialog.hidden;
             if(motionLocked){clearDrive();state.speed=0;}
             const blocked = isPortraitBlocked() || state.paused || motionLocked || awakening.isOpen();
             updateLandmarksPlacement();
@@ -5234,7 +5247,8 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     const atMiniMartZone = Math.abs(state.distanceZ - state.activeMiniMartZ) < 14;
                     const inStationLot = (atStationZone && offsetFromRoad > 3.5 && offsetFromRoad < 26) ||
                                          (atMiniMartZone && offsetFromRoad > 3.5 && offsetFromRoad < 18);
-                    const isOffroad = !inStationLot && Math.abs(offsetFromRoad) > ROAD_HALF_WIDTH;
+                    const sideRoad=infiniteWorld.roadAt(offsetFromRoad,-state.distanceZ);
+                    const isOffroad = !!sideRoad || !inStationLot && Math.abs(offsetFromRoad) > ROAD_HALF_WIDTH;
 
                     const awdActive = (carSpec.id === 'porsche911'||carSpec.id==='nissanR34') && state.specialActiveTimer > 0;
                     if (isOffroad && carSpec.id!=='pineUtility' && !awdActive && state.flightHeight<.7 && state.speed > 12) {
@@ -5261,8 +5275,16 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     leagueTravel(drivenMeters, dt);
                     state.carX -= Math.sin(state.carYaw) * state.speed * dt;
 
-                    const maxLeftLimit = atCityZone ? -(ROAD_HALF_WIDTH + 0.5) : -(ROAD_HALF_WIDTH + 2.0);
-                    const maxRightLimit = atStationZone ? 14.2 : (atMiniMartZone ? 9.8 : (atCityZone ? (ROAD_HALF_WIDTH + 0.5) : (ROAD_HALF_WIDTH + 2.0)));
+                    const defaultLeftLimit = atCityZone ? -(ROAD_HALF_WIDTH + 0.5) : -(ROAD_HALF_WIDTH + 2.0);
+                    const defaultRightLimit = atStationZone ? 14.2 : (atMiniMartZone ? 9.8 : (atCityZone ? (ROAD_HALF_WIDTH + 0.5) : (ROAD_HALF_WIDTH + 2.0)));
+
+                    const maxLeftLimit=sideRoad?Math.min(defaultLeftLimit,sideRoad.min):defaultLeftLimit;
+                    const maxRightLimit=sideRoad?Math.max(defaultRightLimit,sideRoad.max):defaultRightLimit;
+                    if (infiniteWorld.collision(state.carX,-state.distanceZ,.72)){
+                        state.distanceZ-=Math.cos(state.carYaw)*state.speed*dt;
+                        state.carX+=Math.sin(state.carYaw)*state.speed*dt;
+                        state.speed*=.31;
+                    }
 
                     if (state.carX < maxLeftLimit) {
                         state.carX = maxLeftLimit;
@@ -5393,7 +5415,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                             blockedMove = true;
                         }
 
-                        if (!blockedMove && !awakening.collision(nextX,nextZ)) {
+                        if (!blockedMove && !awakening.collision(nextX,nextZ) && !infiniteWorld.collision(nextX,nextZ,viewRig.height()+.82)) {
                             state.playerPos.x = nextX;
                             state.playerPos.z = nextZ;
                         }
@@ -5854,7 +5876,48 @@ const awakening = (()=>{
   window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
 })();
 
-        const cameraBlock=(x,z,y)=>awakening.collision(x,z) ||
+        const infiniteWorld=MP98Infinite.streaming(THREE,scene,awakening.graphics);
+        const mapPanel=L('world-map'),mapSites=L('world-map-sites'),gpsOutput=L('world-gps');
+        const mapCtx=L('world-map-canvas').getContext('2d');
+        let waypoint=null;
+        function playerCoordinates(){return state.onFoot?state.playerPos:{x:state.carX,z:-state.distanceZ};}
+        function closeMap(){mapPanel.hidden=true;clearDrive();}
+        function openMap(){
+            if(!canUseView()||viewRig.photo())return;
+            clearDrive();state.speed=0;mapPanel.hidden=false;
+            if(document.pointerLockElement)document.exitPointerLock?.();
+            drawWorldMap();L('world-map-close').focus();
+        }
+        function drawWorldMap(){
+            const {x,z}=playerCoordinates(),places=infiniteWorld.nearby();
+            function select(place){waypoint=place;closeMap();refreshGps();}
+            mapCtx.clearRect(0,0,460,210);mapCtx.fillStyle='#13282b';mapCtx.fillRect(0,0,460,210);
+            mapCtx.fillStyle='#677877';mapCtx.fillRect(222,0,16,210);
+            for(const place of places){
+                const py=105+(place.z-z)*.19,px=230+place.x*4.6;
+                if(py<12||py>198)continue;
+                mapCtx.fillStyle='#52705a';mapCtx.fillRect(Math.min(230,px),py-1,Math.abs(px-230),3);
+                mapCtx.fillStyle='#cbe898';mapCtx.beginPath();mapCtx.arc(px,py,5,0,Math.PI*2);mapCtx.fill();
+            }
+            mapCtx.fillStyle='#f8bf78';mapCtx.beginPath();mapCtx.arc(230+x*4.6,105,6,0,Math.PI*2);mapCtx.fill();
+            mapSites.replaceChildren(...places.map(place=>{
+                const button=document.createElement('button');button.className='retro-btn';
+                button.textContent=place.name+' · '+Math.round(Math.hypot(place.x-x,place.z-z))+' m';
+                button.onclick=()=>select(place);return button;
+            }));
+        }
+        function refreshGps(){
+            gpsOutput.hidden=!waypoint;
+            if(!waypoint)return;
+            const {x,z}=playerCoordinates();
+            const meters=Math.round(Math.hypot(waypoint.x-x,waypoint.z-z));
+            const direction=Math.abs(z-waypoint.z)>12?(waypoint.z<z?'Sentido norte':'Sentido sul'):(waypoint.x>x?'Leste':'Oeste');
+            gpsOutput.textContent=waypoint.name+' · '+(meters<6?'Chegou':meters+' m · '+direction);
+        }
+        L('world-map-open').onclick=openMap;
+        L('world-map-close').onclick=closeMap;
+        L('world-gps-off').onclick=()=>{waypoint=null;refreshGps();closeMap();};
+        const cameraBlock=(x,z,y)=>awakening.collision(x,z)||infiniteWorld.collision(x,z,y) ||
             (y<3.8 && x>16.4 && x<25.2 && Math.abs(z-gasStationGroup.position.z)<7.7) ||
             (y<3.8 && x>11.2 && x<18.3 && Math.abs(z-miniMartGroup.position.z)<6) ||
             (y<4 && x>11.2 && x<19.2 && Math.abs(z-cityGroup.position.z)<9.9);
@@ -5864,7 +5927,7 @@ const awakening = (()=>{
             devDialog.hidden&&leagueDialog.hidden&&!state.registerOpen&&!state.npcModalOpen&&!state.fridgeOpen;
         const switchView=()=>{if(canUseView()&&!viewRig.photo())showSubtitle(viewRig.cycle(),1700);};
         function switchPhoto(active){
-            if(active&&!canUseView())return;
+            if(active&&(!canUseView()||!mapPanel.hidden))return;
             clearDrive();
             viewRig.setPhoto(active);
             document.body.classList.toggle('world-photo',active);
@@ -5889,9 +5952,11 @@ const awakening = (()=>{
         window.addEventListener('blur',()=>{runPressed=false;photoPointer=null;});
         window.addEventListener('keyup',event=>{if(event.key==='Shift'&&!event.shiftKey)runPressed=false;});
         window.addEventListener('keydown',event=>{
+            if(!mapPanel.hidden&&event.code==='Escape'){event.stopImmediatePropagation();closeMap();return;}
             if(viewRig.photo()&&event.code==='Escape'){event.stopImmediatePropagation();switchPhoto(false);return;}
             if(!canUseView()||/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName)||event.repeat)return;
             if(event.key==='Shift')runPressed=true;
+            if(event.code==='KeyM'){if(mapPanel.hidden)openMap();else closeMap();}
             if(event.code==='KeyC')switchView();
             if(event.code==='KeyP')switchPhoto(!viewRig.photo());
             if(event.code==='Space'&&state.onFoot&&!viewRig.photo()){event.preventDefault();viewRig.jump();}
@@ -5924,8 +5989,9 @@ const awakening = (()=>{
                     });
                     simulationDebt-=simulationStep;
                 }
-                if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500))leagueRender();
+                if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500)){leagueRender();refreshGps();}
                 if(awakening.shouldRender(now)){
+                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);
                     aeroView();awakening.draw(viewRig.active(dt,now*.001));
                     if(!state.started&&previewCtx&&now-previewLast>85){
                         previewLast=now;previewCtx.drawImage(canvas,0,0,426,240);

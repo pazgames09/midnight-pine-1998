@@ -2498,7 +2498,9 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             L('garage-market-note').textContent=owned?'PRONTO PARA DIRIGIR • '+spec.maxKmh+' km/h':!league.account?'Entre na sua conta para comprar com dinheiro virtual.':state.money<spec.price?'Faltam $'+Math.max(0,spec.price-state.money).toFixed(2)+' de saldo virtual.':'Compra única • propriedade salva na conta Neon.';
             L('btn-play').disabled=!league.ready||league.authBusy||garageBusy||!owned;
         }
+        let lastSavedPayload;
         function leagueApply(account){
+            lastSavedPayload=undefined;
             league.account=account;league.base=account?account.meters:0;league.meters=0;league.seq=0;league.lastSaved=0;league.lastWin=Math.floor(league.base/100000);state.money=account?account.wallet:65;league.saveStatus=account?'SAVE ONLINE':'CONVIDADO';
             L('league-account').textContent=account?'PILOTO • '+account.username:'CONVIDADO • SEM SAVE ONLINE';L('league-login').hidden=!!account;L('league-logout').hidden=!account;
             if(account)L('mp-nick').value=account.username.slice(0,14);
@@ -2535,7 +2537,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
         L('league-logout').addEventListener('click',async()=>{if(state.started||league.authBusy)return;league.authBusy=true;try{await leagueAPI('logout',{});leagueApply(null);}catch(err){L('league-status').textContent=err.message;}finally{league.authBusy=false;}});
         async function leagueLoadBoard(){const rows=L('league-rows');rows.replaceChildren();L('league-message').textContent='Carregando classificação...';L('league-place').textContent='';try{if(league.account)await leagueSave();const data=await leagueAPI('ranking');L('league-place').textContent=data.position?'SUA POSIÇÃO: #'+data.position:'TOP 50 • TEMPORADA 01';for(const player of data.players){const tr=document.createElement('tr');if(league.account&&player.username===league.account.username)tr.className='is-me';for(const v of [player.position,player.username,(player.meters/1000).toFixed(2),player.wins]){const td=document.createElement('td');td.textContent=v;tr.append(td);}rows.append(tr);}L('league-message').textContent=data.players.length?'':'Ainda não há pilotos cadastrados.';}catch(err){L('league-message').textContent=err.message;}}
         L('league-refresh').addEventListener('click',leagueLoadBoard);
-        async function leagueSave(){if(!league.account||!state.started||league.saving||league.saveStatus==='SESSÃO EXPIRADA')return;league.saving=true;const payload={meters:Math.floor(league.meters),wallet:Math.round(state.money*100)/100,seq:++league.seq};try{await leagueAPI('save',payload);league.lastSaved=payload.meters;league.saveStatus='SAVE ONLINE';}catch(err){league.saveStatus=err.status===401?'SESSÃO EXPIRADA':'SAVE PENDENTE';if(err.status===401)showSubtitle('Sessão expirada. Reabra o jogo e entre novamente para salvar.',6500);L('league-status').textContent=err.message;}finally{league.saving=false;leagueRender();}}
+        async function leagueSave(){if(!league.account||!state.started||league.saving||league.saveStatus==='SESSÃO EXPIRADA')return;const payload={meters:Math.floor(league.meters),wallet:Math.round(state.money*100)/100};if(lastSavedPayload?.meters===payload.meters&&lastSavedPayload?.wallet===payload.wallet)return;league.saving=true;payload.seq=++league.seq;try{await leagueAPI('save',payload);lastSavedPayload=payload;league.lastSaved=payload.meters;league.saveStatus='SAVE ONLINE';}catch(err){league.saveStatus=err.status===401?'SESSÃO EXPIRADA':'SAVE PENDENTE';if(err.status===401)showSubtitle('Sessão expirada. Reabra o jogo e entre novamente para salvar.',6500);L('league-status').textContent=err.message;}finally{league.saving=false;leagueRender();}}
         setInterval(leagueSave,5000);
         window.addEventListener('pagehide',()=>{if(league.account&&state.started&&league.saveStatus!=='SESSÃO EXPIRADA'){leagueAPI('save',{meters:Math.floor(league.meters),wallet:Math.round(state.money*100)/100,seq:++league.seq},true).catch(()=>{});}});
         L('btn-play').disabled=true;L('league-login').disabled=true;
@@ -4666,7 +4668,8 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
         function removeRemotePlayer(id) {
             const rp = remotePlayers.get(id);
             if (!rp) return;
-            scene.remove(rp.root);disposeAero(rp.rCar);
+            scene.remove(rp.root);disposeAero(rp.rCar);disposeAero(rp.rPerson);
+            rp.nameTag.material.map.dispose();rp.nameTag.material.dispose();
             remotePlayers.delete(id);
             updateMultiplayerHudCount();
         }
@@ -4849,6 +4852,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
 
         document.getElementById('btn-mp-connect').addEventListener('click', connectMultiplayer);
 
+        let lastSentSocket, lastSentUpdate, lastSentAt=0;
         function syncMultiplayerNetwork(dt, elapsed) {
             // Interpola movimento dos jogadores remotos na cena 3D
             const lerpFactor = Math.min(1, dt * 12);
@@ -4865,14 +4869,15 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
 
             // Envia estado local a ~20 Hz (a cada 0.05s)
             if (!state.mpConnected || !mpSocket || mpSocket.readyState !== WebSocket.OPEN) return;
-            if (elapsed - state.mpLastSend < 0.05) return;
+            if (elapsed - state.mpLastSend < 0.049) return;
             state.mpLastSend = elapsed;
 
             const sendX = state.onFoot ? state.playerPos.x : state.carX;
             const sendZ = state.onFoot ? state.playerPos.z : -state.distanceZ;
             const sendYaw = state.onFoot ? state.walkYaw : state.carYaw;
 
-            mpSocket.send(JSON.stringify({
+            if(mpSocket.bufferedAmount>8192)return;
+            const message=JSON.stringify({
                 type: 'update',
                 x: Number(sendX.toFixed(3)),
                 y: state.onFoot?0:Number(state.flightHeight.toFixed(2)),
@@ -4881,17 +4886,21 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 carIndex: state.selectedCarIndex,
                 onFoot: state.onFoot,
                 speed: Number(state.speed.toFixed(2)),kmh:Math.max(0,state.speed/(CAR_CATALOG[state.selectedCarIndex]?.maxSpeed||35)*(CAR_CATALOG[state.selectedCarIndex]?.maxKmh||120)),fuel:state.fuel,playing:state.started,paused:state.paused||!chatDialog.hidden||awakening.isOpen()
-            }));
+            });
+            if(lastSentSocket===mpSocket&&message===lastSentUpdate&&elapsed-lastSentAt<2)return;
+            mpSocket.send(message);lastSentSocket=mpSocket;lastSentUpdate=message;lastSentAt=elapsed;
         }
 
+        const rainCameraPosition=new THREE.Vector3();
+        let lastEffectsMarkup, lastClockLabel;
         function updateSimulation(dt, elapsed) {
             if (!state.paused && !awakening.isOpen()) {
                 state.clockSeconds += dt * (state.started && !state.mpConnected ? 60 : 1);
                 const hrs = Math.floor(state.clockSeconds / 3600) % 24;
                 const mins = Math.floor((state.clockSeconds % 3600) / 60);
                 const secs = Math.floor(state.clockSeconds % 60);
-                document.getElementById('hud-clock').textContent =
-                    `NOV 28 1998  ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                const label=`NOV 28 1998  ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} :${String(secs).padStart(2, '0')}`;
+                if(lastClockLabel!==label){lastClockLabel=label;L('hud-clock').textContent=label;}
             }
 
             ghostFrame();const motionLocked=performance.now()<ghost.freezeUntil||!!ghost.spectate||!chatDialog.hidden;
@@ -4930,7 +4939,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             if (state.activeMonsterBuff && state.activeMonsterTimer > 0) {
                 pillsHtml += `<span class="effect-pill" style="border-color:${state.activeMonsterBuff.clawHex};">🥤 ${state.activeMonsterBuff.avatarLabel||state.activeMonsterBuff.name.toUpperCase()}: ${Math.ceil(state.activeMonsterTimer)}s</span>`;
             }
-            effectsHud.innerHTML = pillsHtml;
+            if(lastEffectsMarkup!==pillsHtml){lastEffectsMarkup=pillsHtml;effectsHud.innerHTML=pillsHtml;}
 
             const mSpecBtn = document.getElementById('m-special');
             mSpecBtn.classList.toggle('active', state.specialActiveTimer > 0);
@@ -5376,7 +5385,9 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 const ultraWhiteActive = state.activeMonsterBuff && state.activeMonsterBuff.id === 'ultra_white';
                 scene.fog.density = ghost.weather==='fog'?0.045:(ultraWhiteActive?0.008:0.019);rainSystem.visible=ghost.weather==='rain';
 
-                const camWorldPos = new THREE.Vector3();
+                const camWorldPos = rainCameraPosition;
+                const wet=['rain','storm'].includes(awakening.weather());
+                if(wet){
                 camera.getWorldPosition(camWorldPos);
                 rainSystem.position.set(camWorldPos.x, 0, camWorldPos.z);
 
@@ -5403,6 +5414,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     }
                 }
                 posAttr.needsUpdate = true;
+                }
 
                 if (state.wiperMode > 0) {
                     const wSpeed = state.wiperMode === 1 ? 2.1 : 4.0;
@@ -5424,6 +5436,8 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 wiperGroupL.rotation.z = wiperRotZ;
                 wiperGroupR.rotation.z = wiperRotZ;
 
+                const glassChanged=awakening.glassDirty();
+                if(!state.onFoot&&(wet&&state.started||glassChanged)){
                 glassCtx.clearRect(0, 0, 256, 128);
                 glassCtx.fillStyle = state.domeLightOn ? 'rgba(255, 190, 120, 0.08)' : 'rgba(140, 175, 200, 0.03)';
                 glassCtx.fillRect(0, 0, 256, 128);
@@ -5431,7 +5445,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 const wiperAngleCanvas = -0.25 - state.wiperPhase * 2.15;
                 const pivotsCanvas = [72, 168];
 
-                for (let d of glassDrops) {
+                if(wet) for (let d of glassDrops) {
                     d.y += d.vy * dt;
                     if (d.y > 128) {
                         d.y = 0;
@@ -5456,6 +5470,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     glassCtx.fillRect(Math.round(d.x), Math.round(d.y), Math.ceil(d.r), Math.ceil(d.r * 1.5));
                 }
                 glassTex.needsUpdate = true;
+                }
 
                 canopyLight.intensity = 2.2 + Math.sin(elapsed * 29) * 0.15;
 
@@ -5562,18 +5577,27 @@ const awakening = (()=>{
     uiTimer+=dt;if(uiTimer>.22){uiTimer=0;const labels={health:'VIDA',hunger:'FOME',thirst:'SEDE',energy:'ENERGIA'};for(const k in labels){const val=Math.round(stats[k]);el('aw-'+k).textContent=labels[k]+' '+val;el('aw-'+k).style.setProperty('--value',val+'%');}el('aw-world').textContent=`${weather==='rain'?'CHUVA':weather==='storm'?'TEMPESTADE':weather==='fog'?'NEBLINA':'CÉU LIMPO'} · ${stats.temp.toFixed(1)} °C · ${fps||'–'} FPS`;el('aw-target').textContent=nearby?nearby.spec.type+' • '+Math.round(distance)+' m'+(safe?' • ABRIGO':''):'';mini(p);}
   }
   function shouldRender(now){const cap=presets[quality].fps;if(now+1<frameNext)return false;frameNext=frameNext&&now-frameNext<1000/cap*3?frameNext+1000/cap:now+1000/cap;frames++;if(!frameTimer)frameTimer=now;if(now-frameTimer>2500){fps=Math.round(frames*1000/(now-frameTimer));frameTimer=now;frames=0;if(adaptive&&state.started&&fps<cap*.58&&quality!=='low'){const order=Object.keys(presets);setQuality(order[order.indexOf(quality)-1]);}}return true;}
-  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,isOpen:()=>!root.hidden,weather:()=>weather};
+  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,isOpen:()=>!root.hidden,weather:()=>weather,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
 })();
 
-        let previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
+        let previousGlass, previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
+        const simulationStep=1/60;
+        let simulationDebt=0, simulationTime=0;
         function animate(now) {
             try {
                 const dt = Math.min(0.05, (now - lastTime) / 1000);
                 lastTime = now;
 
-                updateSimulation(dt, now * 0.001);
+                simulationDebt+=dt;
+                if(!simulationTime)simulationTime=now*.001-dt;
+                while(simulationDebt>=simulationStep){
+                    simulationTime+=simulationStep;
+                    updateSimulation(simulationStep,simulationTime);
+                    awakening.frame(simulationStep,simulationTime);
+                    simulationDebt-=simulationStep;
+                }
                 if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500))leagueRender();
-                awakening.frame(dt,now*.001);aeroView();if(awakening.shouldRender(now))renderer.render(scene, camera);
+                if(awakening.shouldRender(now)){aeroView();renderer.render(scene,camera);}
                 if(!state.started&&previewCtx&&now-previewLast>100){previewLast=now;previewCtx.drawImage(canvas,0,0,426,240);}
 
                 requestAnimationFrame(animate);

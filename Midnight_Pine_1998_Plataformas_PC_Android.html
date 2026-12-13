@@ -6148,7 +6148,7 @@ const awakening = (()=>{
         }
         let previousGlass, previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
         const simulationStep=1/60;
-        let simulationDebt=0, simulationTime=0;
+        let simulationDebt=0, simulationTime=0, trafficTime=0;
         document.addEventListener('visibilitychange',()=>{
             clearDrive();runPressed=false;photoPointer=null;
             simulationDebt=0;lastTime=performance.now();
@@ -6165,6 +6165,8 @@ const awakening = (()=>{
                 if(!simulationTime)simulationTime=now*.001-dt;
                 while(simulationDebt>=simulationStep){
                     simulationTime+=simulationStep;
+                    if (!state.started) trafficTime=0;
+                    else if (!state.paused) trafficTime+=simulationStep;
                     updateSimulation(simulationStep,simulationTime);
                     awakening.frame(simulationStep,simulationTime);
                     viewRig.update(simulationStep);
@@ -6180,7 +6182,7 @@ const awakening = (()=>{
                 }
                 if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500)){leagueRender();refreshGps();updateTraining();refreshContact(now*.001);}
                 if(awakening.shouldRender(now)){
-                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);traffic.update(position.z,simulationTime,state.started);
+                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);traffic.update(position.z,trafficTime,state.started);
                     const started=meterToggle.checked?performance.now():0;
                     aeroView();awakening.draw(viewRig.active(dt,now*.001));
                     if(started)updateMeter(now,performance.now()-started);

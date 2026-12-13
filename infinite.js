@@ -416,31 +416,107 @@
   }
 
   function ambientTraffic(THREE, scene) {
-    const root=new THREE.Group();
-    const body=new THREE.InstancedMesh(new THREE.BoxGeometry(1.63,.56,3.48),
-      new THREE.MeshStandardMaterial({color:0x6d7b7d,roughness:.43,metalness:.31}),4);
-    const top=new THREE.InstancedMesh(new THREE.BoxGeometry(1.34,.43,1.57),
-      new THREE.MeshStandardMaterial({color:0x253d48,roughness:.29}),4);
-    const lights=new THREE.InstancedMesh(new THREE.BoxGeometry(1.25,.10,.09),
-      new THREE.MeshBasicMaterial({color:0xeaa69a}),4);
-    for(const mesh of [body,top,lights]){mesh.frustumCulled=false;root.add(mesh);}
+    const root = new THREE.Group();
+    root.name = 'traffic';
+    root.visible = false;
     scene.add(root);
-    const dummy=new THREE.Object3D();
-    function update(z,time,playing){
-      root.visible=playing;
-      if(!playing)return;
-      const start=Math.floor((-z-98)/330)*330;
-      for(let i=0;i<4;i++){
-        const south=i%2===1;
-        const progress=((time*(south?14:19)+i*79)%330+330)%330;
-        const along=-(start+i*87+progress);
-        dummy.position.set(south?-2.5:2.5,.52,along);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);
-        dummy.position.y=.98;dummy.updateMatrix();top.setMatrixAt(i,dummy.matrix);
-        dummy.position.y=.60;dummy.position.z+=south?-1.75:1.75;dummy.updateMatrix();lights.setMatrixAt(i,dummy.matrix);
-      }
-      for(const mesh of [body,top,lights])mesh.instanceMatrix.needsUpdate=true;
+
+    // Keep four fixed batches. Build detail once, with no per-car lights or textures.
+    function batch(name, geometry, material, capacity) {
+      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      root.add(mesh);
+      return mesh;
     }
-    return {update};
+    const paint = new THREE.MeshStandardMaterial({ roughness: .4, metalness: .23 });
+    const bodies = batch('body', new THREE.BoxGeometry(1, 1, 1), paint, 4 * 9);
+    const glass = new THREE.BoxGeometry(1.55, .54, 2.28);
+    const corners = glass.attributes.position;
+    for (let i = 0; i < corners.count; i++) {
+      if (corners.getY(i) > 0) {
+        corners.setX(i, corners.getX(i) * .88);
+        corners.setZ(i, corners.getZ(i) * .69 + .11);
+      }
+    }
+    glass.computeVertexNormals();
+    const cabins = batch('glass', glass,
+      new THREE.MeshStandardMaterial({ color: 0x253d48, roughness: .2, metalness: .35 }), 4);
+    const wheel = new THREE.CylinderGeometry(.31, .31, .22, 12);
+    wheel.rotateZ(Math.PI / 2);
+    const wheels = batch('wheels', wheel,
+      new THREE.MeshStandardMaterial({ color: 0x181b21, roughness: .86 }), 16);
+    const lamps = batch('lamps', new THREE.BoxGeometry(.35, .13, .07),
+      new THREE.MeshBasicMaterial(), 16);
+    const paints = [0x967563, 0x485d72, 0x6e867e, 0x993f38];
+    const tint = new THREE.Color();
+    const slots = [-1, -1, -1, -1];
+    function repaint(i, car) {
+      slots[i] = car;
+      tint.setHex(paints[car]);
+      bodies.setColorAt(i * 9, tint);
+      bodies.setColorAt(i * 9 + 1, tint);
+      bodies.setColorAt(i * 9 + 2, tint.setHex(0x24292e));
+      bodies.setColorAt(i * 9 + 3, tint);
+      bodies.setColorAt(i * 9 + 4, tint);
+      for (let j = 0; j < 4; j++) {
+        bodies.setColorAt(i * 9 + 5 + j, tint.setHex(0xb8bab6));
+        lamps.setColorAt(i * 4 + j, tint.setHex(j < 2 ? 0xffefc4 : 0xff3221));
+      }
+      bodies.instanceColor.needsUpdate = true;
+      lamps.instanceColor.needsUpdate = true;
+    }
+
+    const dummy = new THREE.Object3D();
+    function place(mesh, index, x, y, z, w = 1, h = 1, d = 1, spin = 0, yaw = 0) {
+      dummy.position.set(x, y, z);
+      dummy.scale.set(w, h, d);
+      dummy.rotation.set(spin, yaw, 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    }
+
+    // Periodic world positions, independent of the player's current road segment.
+    // Recycle only beyond the visible road, never at a shared segment boundary.
+    const period = 480;
+    function update(z, time, playing) {
+      root.visible = playing;
+      if (!playing) return;
+      let count = 0;
+      for (let i = 0; i < 4; i++) {
+        const direction = i % 2 ? 1 : -1;
+        const x = -direction * 2.5;
+        const travel = direction * (direction > 0 ? 14 : 19) * time;
+        const worldZ = travel - (i % 2 ? 86 : 48) + (i >> 1) * period / 2;
+        const along = worldZ + Math.round((z - worldZ) / period) * period;
+        // The road ends about 24 m behind the player. Hide the car off the asphalt.
+        if (along > z + 21 || along < z - 225) continue;
+        const slot = count++;
+        if (slots[slot] !== i) repaint(slot, i);
+        const body = slot * 9;
+        place(bodies, body, x, .56, along, 1.76, .56, 3.95);
+        place(bodies, body + 1, x, 1.38, along - direction * .23, 1.39, .07, 1.60);
+        place(bodies, body + 2, x, .36, along, 1.79, .13, 4.04);
+        place(bodies, body + 3, x, .57, along - direction * 1.99, 1.82, .13, .1);
+        place(bodies, body + 4, x, .57, along + direction * 1.99, 1.82, .13, .1);
+        place(cabins, slot, x, 1.10, along - direction * .12, 1, 1, 1, 0, direction > 0 ? Math.PI : 0);
+        for (let j = 0; j < 4; j++) {
+          const side = j % 2 ? 1 : -1;
+          const end = j < 2 ? direction : -direction;
+          place(wheels, slot * 4 + j, x + side * .81, .31, along + end * 1.29,
+            1, 1, 1, travel / .31);
+          place(bodies, body + 5 + j, x + side * .925, .31, along + end * 1.29,
+            .025, .09, .34, travel / .31);
+          place(lamps, slot * 4 + j, x + side * .59, .72, along + end * 1.98);
+        }
+      }
+      bodies.count = count * 9;
+      cabins.count = count;
+      lamps.count = wheels.count = count * 4;
+      for (const mesh of root.children) mesh.instanceMatrix.needsUpdate = true;
+    }
+    return { update };
   }
 
   function telemetry(capacity = 180) {

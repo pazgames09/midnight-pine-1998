@@ -1699,7 +1699,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 filter.Q.value = 0.65;
 
                 this.rainGain = this.ctx.createGain();
-                this.rainGain.gain.value = 0.22;
+                this.rainGain.gain.value = 0;
 
                 src.connect(filter);
                 filter.connect(this.rainGain);
@@ -1763,7 +1763,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 }
 
                 if (this.rainGain) {
-                    this.rainGain.gain.setTargetAtTime(insideStore ? 0.06 : (isOutside ? 0.32 : 0.22), now, 0.12);
+                    rainEffects.updateSound(this.rainGain.gain, now, awakening.weather(), isOutside, insideStore);
                 }
 
                 if (this.radioMode === 2 && !insideStore) {
@@ -2016,6 +2016,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             }
         }
 
+        const rainEffects = MP98Infinite.rainEffects();
         const audio = new HorrorCarAudio();
 
         // =========================================================================
@@ -5695,8 +5696,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 wiperGroupL.rotation.z = wiperRotZ;
                 wiperGroupR.rotation.z = wiperRotZ;
 
-                const glassChanged=awakening.glassDirty();
-                if(!state.onFoot&&(wet&&state.started||glassChanged)){
+                if (rainEffects.shouldDrawGlass(wet, state)) {
                 glassCtx.clearRect(0, 0, 256, 128);
                 glassCtx.fillStyle = state.domeLightOn ? 'rgba(255, 190, 120, 0.08)' : 'rgba(140, 175, 200, 0.03)';
                 glassCtx.fillRect(0, 0, 256, 128);
@@ -5942,7 +5942,7 @@ const awakening = (()=>{
       const next=lowSamples>=2&&level>0?level-1:goodSamples>=8&&level<order.indexOf(preferredQuality())?level+1:level;
       if(next!==level){lowSamples=goodSamples=0;qualityCooldown=now+6500;setQuality(order[next],false);}
     }}return true;}
-  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
+  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16};
 })();
 
         const infiniteWorld=MP98Infinite.streaming(THREE,scene,awakening.graphics);
@@ -6146,7 +6146,7 @@ const awakening = (()=>{
                 +' · '+info.render.calls+' chamadas na última passagem · '+info.memory.geometries+' geometrias'
                 +' · '+info.memory.textures+' texturas · '+infiniteWorld.count()+' regiões'+(networkLatency===null?'':' · RTT '+networkLatency+' ms');
         }
-        let previousGlass, previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
+        let previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
         const simulationStep=1/60;
         let simulationDebt=0, simulationTime=0, trafficTime=0;
         document.addEventListener('visibilitychange',()=>{

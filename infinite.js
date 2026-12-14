@@ -6,6 +6,28 @@
 })(globalThis, function () {
   'use strict';
 
+  // Keep rain audio and windshield updates tied to the same local or room weather.
+  function rainEffects() {
+    let lastTarget, lastWet, lastLight;
+    return {
+      updateSound(gain, now, weather, outside, sheltered) {
+        const volume = sheltered ? .06 : outside ? .32 : .22;
+        const target = weather === 'storm' ? volume * 1.25 : weather === 'rain' ? volume : 0;
+        if (target === lastTarget) return;
+        gain.setTargetAtTime(target, now, .12);
+        lastTarget = target;
+      },
+      shouldDrawGlass(wet, state) {
+        // Only remember what was actually painted. Weather can change while walking.
+        if (state.onFoot) return false;
+        const changed = wet !== lastWet || state.domeLightOn !== lastLight;
+        lastWet = wet;
+        lastLight = state.domeLightOn;
+        return changed || (wet && state.started);
+      }
+    };
+  }
+
   function graphics(THREE, renderer, scene, segments) {
     const time = { value: 0 };
     const wet = { value: 0 };
@@ -539,5 +561,5 @@
       }
     };
   }
-  return { graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
+  return { rainEffects, graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
 });

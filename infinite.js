@@ -287,6 +287,24 @@
     };
   }
 
+  const CAR_ENTRY_RADIUS = 3.6;
+  const bearings = ['↑ Frente', '↗ Frente à direita', '→ Direita', '↘ Atrás à direita',
+    '↓ Atrás', '↙ Atrás à esquerda', '← Esquerda', '↖ Frente à esquerda'];
+
+  function parkedCarGuide(state) {
+    const dx = state.carX - state.playerPos.x;
+    const dz = -state.distanceZ - state.playerPos.z;
+    const distance = Math.hypot(dx, dz);
+    // Walking forward is (-sin(yaw), -cos(yaw)). Positive bearings point right.
+    const angle = Math.atan2(dx, -dz) + state.walkYaw;
+    const sector = Math.round(angle * 4 / Math.PI);
+    return {
+      meters: Math.round(distance),
+      direction: bearings[(sector % 8 + 8) % 8],
+      canEnter: distance <= CAR_ENTRY_RADIUS
+    };
+  }
+
   const REGION_LENGTH = 256;
   const destinations = [
     ['village','Vila Linha Fria','small town'], ['city','Distrito Ferrugem','urban'],
@@ -561,5 +579,5 @@
       }
     };
   }
-  return { rainEffects, graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
+  return { parkedCarGuide, CAR_ENTRY_RADIUS, rainEffects, graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
 });

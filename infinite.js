@@ -341,14 +341,27 @@
       tree:material(0x254f3e), rock:material(0x51515c), sand:material(0x817158)
     };
     graphics.wind(palette.tree);
+    box.computeBoundingBox();
+    cone.computeBoundingBox();
+    // Include the wind shader's maximum lateral displacement before scaling and rotation.
+    const swayingTree = cone.boundingBox.clone().expandByVector(new THREE.Vector3(.16, 0, 0));
+    const instanceBox = new THREE.Box3();
     const transform=new THREE.Object3D(), live=new Map(), pool=[];
     let center=NaN,lastX=0,lastZ=0;
     function allocate() {
       const group=new THREE.Group(), batches={};
       for(const [key,mat] of Object.entries(palette)){
-        const mesh=new THREE.InstancedMesh(key==='tree'||key==='rock'?cone:box,mat,48);
-        // Three r128 does not recompute aggregate bounds on instance updates.
-        mesh.frustumCulled=false;mesh.count=0;mesh.receiveShadow=true;group.add(mesh);batches[key]=mesh;
+        // Three r128 tests geometry.boundingSphere. Share vertex buffers, but keep
+        // separate bounds for each batch so any active camera can cull it safely.
+        const shape = key==='tree'||key==='rock' ? cone : box;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setIndex(shape.index);
+        for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
+        geometry.boundingBox = new THREE.Box3();
+        geometry.boundingSphere = new THREE.Sphere();
+        const mesh = new THREE.InstancedMesh(geometry, mat, 48);
+        mesh.frustumCulled = true;
+        mesh.count=0;mesh.receiveShadow=true;group.add(mesh);batches[key]=mesh;
       }
       const waterMesh=new THREE.Mesh(graphics.plane,graphics.water);waterMesh.visible=false;group.add(waterMesh);
       return { group,batches,water:waterMesh,solid:[],road:null,spec:null };
@@ -357,12 +370,17 @@
       const spec=region(index), random=seeded(index^0x4ba1d);
       record.spec=spec;record.solid.length=0;record.road=null;
       record.group.position.set(spec.x,0,spec.z);
-      for(const batch of Object.values(record.batches))batch.count=0;
+      for(const batch of Object.values(record.batches)){
+        batch.count=0;
+        batch.geometry.boundingBox.makeEmpty();
+      }
       record.water.visible=false;
       const block=(kind,x,y,z,w,h,d,solid=false,angle=0)=>{
         const batch=record.batches[kind];
         transform.position.set(x,y,z);transform.rotation.set(0,angle,0);transform.scale.set(w,h,d);transform.updateMatrix();
         batch.setMatrixAt(batch.count++,transform.matrix);
+        const bounds = kind==='tree' ? swayingTree : kind==='rock' ? cone.boundingBox : box.boundingBox;
+        batch.geometry.boundingBox.union(instanceBox.copy(bounds).applyMatrix4(transform.matrix));
         if(solid)record.solid.push({x,z,w,d,y:y-h/2,top:y+h/2});
       };
       const branch=-spec.x*.52;
@@ -414,8 +432,20 @@
           if(['small town','urban','hospital','services'].includes(spec.style))building(spec.side*10,13,8,8,spec.style==='urban'?10:3.9);
       }
       for(let i=0;i<12;i++)block('tree',spec.side*(9+random()*10),2.4,(random()-.5)*43,1.6,5+random()*3,2,false,random()*7);
-      for(const batch of Object.values(record.batches))batch.instanceMatrix.needsUpdate=true;
+      for(const batch of Object.values(record.batches)){
+        batch.visible = batch.count > 0;
+        if (!batch.visible) continue;
+        batch.geometry.boundingBox.getBoundingSphere(batch.geometry.boundingSphere);
+        batch.instanceMatrix.needsUpdate=true;
+      }
+      updateVisibility(record);
       root.add(record.group);
+    }
+    function updateVisibility(record) {
+      const meters = Math.abs(lastZ - record.spec.z);
+      record.group.visible = meters < 320;
+      record.batches.tree.visible = record.batches.tree.count > 0 && meters < 158;
+      record.batches.window.visible = record.batches.window.count > 0 && meters < 125;
     }
     function update(x,z) {
       lastX=x;lastZ=z;
@@ -423,12 +453,7 @@
       center=next;
       for(const [index,record] of live){
         if(Math.abs(index-center)>2){root.remove(record.group);live.delete(index);pool.push(record);}
-        else {
-          const meters=Math.abs(z-record.spec.z);
-          record.group.visible=meters<320;
-          record.batches.tree.visible=meters<158;
-          record.batches.window.visible=meters<125;
-        }
+        else updateVisibility(record);
       }
       // At most one region of mesh data per rendered frame.
       for(const index of [center,center+1,center-1,center+2,center-2]){

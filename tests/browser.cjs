@@ -74,6 +74,48 @@ async function main() {
     await page.getByText(/chamadas na última passagem/).waitFor();
     await page.locator('#btn-pause').click();
     await page.locator('body.mp98-paused').waitFor();
+    // Render the first junction from both lanes with the actual canvas texture and UVs.
+    const signFaces = await page.evaluate(() => {
+      const world = new THREE.Scene();
+      const stream = MP98Infinite.streaming(THREE, world, {
+        wind() {}, plane: new THREE.PlaneGeometry(), water: new THREE.MeshBasicMaterial()
+      });
+      stream.update(0, MP98Infinite.region(0).z);
+      const sign = world.getObjectByName('junction-sign');
+      const scene = new THREE.Scene();
+      scene.add(sign);
+      sign.position.set(0, 0, 0);
+      const camera = new THREE.OrthographicCamera(-3.2, 3.2, .8, -.8, .1, 10);
+      const renderer = new THREE.WebGLRenderer();
+      const target = new THREE.WebGLRenderTarget(256, 64);
+      const pixels = new Uint8Array(256 * 64 * 4);
+      renderer.setRenderTarget(target);
+      try {
+        return [1, -1].map(face => {
+          camera.position.z = face * 5;
+          camera.lookAt(0, 0, 0);
+          renderer.render(scene, camera);
+          renderer.readRenderTargetPixels(target, 0, 0, 256, 64, pixels);
+          let letters = 0, left = 0, right = 0;
+          for (let y = 8; y < 56; y++) for (let x = 8; x < 248; x++) {
+            const i = (y * 256 + x) * 4;
+            if (pixels[i] > 225 && pixels[i + 2] < 120) {
+              if (x < 60) left++;
+              if (x > 196) right++;
+            }
+            if (x > 60 && x < 196 && pixels[i] > 225 && pixels[i + 2] > 200) letters++;
+          }
+          return { text: letters > 100, left: left > 100, right: right > 100 };
+        });
+      } finally {
+        target.dispose();
+        renderer.dispose();
+      }
+    });
+    assert.deepEqual(signFaces, [
+      { text: true, left: false, right: true },
+      { text: true, left: true, right: false }
+    ]);
     await page.close();
 
     const desktop = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -98,7 +140,7 @@ async function main() {
     await desktop.locator('#world-gps-off').click();
     assert.equal(await guide.isVisible(), false);
     assert.deepEqual(errors.filter(error => !/favicon|404/.test(error)), []);
-    console.log('WebGL, menu Android, câmeras, fotografia, GPS, retorno ao carro por toque e teclado, bloom, telemetria e pausa verificados no Chromium.');
+    console.log('WebGL, placas nos dois sentidos, menu Android, câmeras, fotografia, GPS, retorno ao carro por toque e teclado, bloom, telemetria e pausa verificados no Chromium.');
   } finally {
     await browser?.close();
     server.close();

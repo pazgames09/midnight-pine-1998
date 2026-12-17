@@ -331,7 +331,52 @@
       discoverable:kind!=='secret', variant:Math.floor(random()*4) };
   }
 
-  function streaming(THREE, scene, graphics) {
+  function signGeometry(THREE) {
+    const board = new THREE.BoxGeometry(6.4, 1.6, .14);
+    const { uv, normal } = board.attributes;
+    // The two outward-facing UV layouts already read left to right. Put the
+    // northbound face in the top half of the canvas, southbound in the bottom.
+    for (let i = 0; i < uv.count; i++) {
+      const z = normal.getZ(i);
+      if (z === 0) uv.setXY(i, .003, .003);
+      else uv.setY(i, uv.getY(i) * .5 + (z > 0 ? .5 : 0));
+    }
+    return board;
+  }
+
+  function paintSign(texture, spec) {
+    const ctx = texture.image.getContext('2d');
+    for (const face of [1, -1]) {
+      const right = spec.side * face > 0;
+      const y = face === 1 ? 0 : 128;
+      ctx.fillStyle = '#092725';
+      ctx.fillRect(0, y, 512, 128);
+      ctx.fillStyle = '#105342';
+      ctx.fillRect(8, y + 8, 496, 112);
+      ctx.strokeStyle = '#d7f4db';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(8, y + 8, 496, 112);
+      ctx.fillStyle = '#f6ffe9';
+      ctx.font = 'bold 58px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(spec.name, right ? 206 : 306, y + 65, 354);
+      // Flip the arrow alone, keeping the lettering readable on both sides.
+      ctx.save();
+      ctx.translate(right ? 446 : 66, y + 64);
+      ctx.scale(right ? 1 : -1, 1);
+      ctx.fillStyle = '#ffca55';
+      ctx.beginPath();
+      ctx.moveTo(-40, -12); ctx.lineTo(1, -12); ctx.lineTo(1, -39);
+      ctx.lineTo(42, 0); ctx.lineTo(1, 39); ctx.lineTo(1, 12);
+      ctx.lineTo(-40, 12); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    texture.needsUpdate = true;
+  }
+
+  function streaming(THREE, scene, graphics, doc = globalThis.document) {
+    const board = doc && signGeometry(THREE);
     const root=new THREE.Group();scene.add(root);
     const box=new THREE.BoxGeometry(1,1,1), cone=new THREE.ConeGeometry(1,1,7);
     const material=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.88,...extra});
@@ -364,7 +409,18 @@
         mesh.count=0;mesh.receiveShadow=true;group.add(mesh);batches[key]=mesh;
       }
       const waterMesh=new THREE.Mesh(graphics.plane,graphics.water);waterMesh.visible=false;group.add(waterMesh);
-      return { group,batches,water:waterMesh,solid:[],road:null,spec:null };
+      // Reuse one two-sided sign per pooled region. No textures are created while driving past it.
+      let sign;
+      if (board) {
+        const canvas = doc.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 256;
+        const map = new THREE.CanvasTexture(canvas);
+        sign = new THREE.Mesh(board, new THREE.MeshBasicMaterial({ map }));
+        sign.name = 'junction-sign';
+        group.add(sign);
+      }
+      return { group,batches,water:waterMesh,sign,solid:[],road:null,spec:null };
     }
     function prepare(record,index) {
       const spec=region(index), random=seeded(index^0x4ba1d);
@@ -384,9 +440,18 @@
         if(solid)record.solid.push({x,z,w,d,y:y-h/2,top:y+h/2});
       };
       const branch=-spec.x*.52;
-      if(spec.kind!=='secret'){
+      if (record.sign) record.sign.visible = spec.discoverable;
+      if(spec.discoverable){
         block('road',branch,.006,0,Math.abs(spec.x)+7,.012,5.8);
         record.road={min:Math.min(spec.x,0)-3,max:Math.max(spec.x,0)+3,z:spec.z};
+        if (record.sign) {
+          // Cantilever from the opposite shoulder so the turn stays clear.
+          const poleX = -spec.side * 7.2;
+          block('road', poleX - spec.x, 3.1, 0, .22, 6.2, .22);
+          block('road', poleX / 2 - spec.x, 6.2, 0, Math.abs(poleX) + .22, .2, .2);
+          record.sign.position.set(-spec.x, 5.3, 0);
+          paintSign(record.sign.material.map, spec);
+        }
       }
       const building=(x,z,w,d,h)=>{
         block('wall',x-w/2,h/2,z,.26,h,d,true);

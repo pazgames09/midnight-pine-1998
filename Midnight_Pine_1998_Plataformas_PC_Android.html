@@ -3286,6 +3286,10 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             });
         }
 
+        const updateStreetLighting = MP98Infinite.streetLighting(
+            THREE, roadSegments, streetPointLights, lampBulbMat, lampHaloMat, lightPoolMat
+        );
+
         // =========================================================================
         // 9. POSTO DE GASOLINA ANOS 90 COMPLETO (A CADA 2 KM)
         // =========================================================================
@@ -5584,7 +5588,6 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 const sixthSenseActive = state.activeMonsterBuff && state.activeMonsterBuff.id === 'ultra_violet';
                 state.spookyCooldown -= dt;
                 const totalSpan = NUM_SEGMENTS * SEGMENT_LEN;
-                const activeLampBulbs = [];
 
                 roadSegments.forEach(seg => {
                     while (seg.group.position.z > -refZ + SEGMENT_LEN * 2.5) {
@@ -5626,27 +5629,9 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     if (seg.streetlight) {
                         const hideLamp = nearCity || (seg.streetlight.userData.side === 1 && (nearGas || nearMart));
                         seg.streetlight.visible = !hideLamp;
-                        if (!hideLamp) {
-                            activeLampBulbs.push({
-                                x: seg.streetlight.userData.bulbWorldX,
-                                z: seg.group.position.z,
-                                dist: Math.abs(worldZ - refZ)
-                            });
-                        }
                     }
                 });
-
-                activeLampBulbs.sort((a, b) => a.dist - b.dist);
-                for (let p = 0; p < STREETLIGHT_POOL_SIZE; p++) {
-                    const pl = streetPointLights[p];
-                    if (activeLampBulbs[p]) {
-                        pl.visible = true;
-                        pl.position.set(activeLampBulbs[p].x, 5.75, activeLampBulbs[p].z);
-                        pl.intensity = 2.05 + Math.sin(elapsed * 24 + p * 3) * 0.08;
-                    } else {
-                        pl.visible = false;
-                    }
-                }
+                updateStreetLighting(state.clockSeconds, refZ, elapsed);
 
                 // Neblina reduzida quando Monster Ultra White está ativo
                 const ultraWhiteActive = state.activeMonsterBuff && state.activeMonsterBuff.id === 'ultra_white';

@@ -28,6 +28,60 @@
     };
   }
 
+  function streetLighting(THREE, segments, lights, bulb, halo, pool) {
+    const poles = segments.filter(segment => segment.streetlight);
+    const nearest = new Array(lights.length);
+    const lit = bulb.color.clone();
+    const unlit = new THREE.Color(0x68727c);
+    const haloOpacity = halo.opacity, poolOpacity = pool.opacity;
+    let previousLevel;
+
+    return function update(clockSeconds, refZ, elapsed) {
+      // The sky's daylight cycle runs from 06:00 to 18:00, including room time.
+      const hour = (clockSeconds / 3600) % 24;
+      const level = THREE.MathUtils.smoothstep(Math.abs(hour - 12), 5, 6);
+      if (level !== previousLevel) {
+        previousLevel = level;
+        bulb.color.copy(unlit).lerp(lit, level);
+        halo.opacity = haloOpacity * level;
+        pool.opacity = poolOpacity * level;
+        halo.visible = pool.visible = level > 0;
+        if (!level) {
+          for (const light of lights) {
+            light.visible = false;
+            light.intensity = 0;
+          }
+        }
+      }
+      if (!level) return;
+
+      // Keep just the nearest poles in the existing light pool. Segment positions
+      // and visibility can change as road sections wrap or pass a town.
+      nearest.fill(null);
+      for (const segment of poles) {
+        if (!segment.streetlight.visible) continue;
+        const distance = Math.abs(segment.group.position.z + refZ);
+        for (let i = 0; i < nearest.length; i++) {
+          if (nearest[i] && distance >= Math.abs(nearest[i].group.position.z + refZ)) continue;
+          for (let j = nearest.length - 1; j > i; j--) nearest[j] = nearest[j - 1];
+          nearest[i] = segment;
+          break;
+        }
+      }
+      for (let i = 0; i < lights.length; i++) {
+        const light = lights[i], segment = nearest[i];
+        light.visible = !!segment;
+        if (!segment) {
+          light.intensity = 0;
+          continue;
+        }
+        const z = segment.group.position.z;
+        light.position.set(segment.streetlight.userData.bulbWorldX, 5.75, z);
+        light.intensity = level * (2.05 + Math.sin(elapsed * 24 + z * .13) * .08);
+      }
+    };
+  }
+
   function graphics(THREE, renderer, scene, segments) {
     const time = { value: 0 };
     const wet = { value: 0 };
@@ -669,5 +723,5 @@
       }
     };
   }
-  return { parkedCarGuide, CAR_ENTRY_RADIUS, rainEffects, graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
+  return { parkedCarGuide, CAR_ENTRY_RADIUS, rainEffects, streetLighting, graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
 });

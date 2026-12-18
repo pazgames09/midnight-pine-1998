@@ -55,11 +55,16 @@ async function main() {
     await gps.waitFor();
     const destination = (await gps.innerText()).split(' · ')[0];
     await page.locator('#btn-exit-enter').tap();
+    const enter = page.locator('#btn-context-action').filter({ hasText: 'ENTRAR NO CARRO' });
+    await enter.waitFor();
     await page.locator('#cockpit-actions-toggle').tap();
     await page.locator('#world-map-open').tap();
+    assert.equal(await enter.isVisible(), false);
     await page.locator('#world-find-car').tap();
     assert.match(await gps.innerText(), /Carro ao alcance/);
+    await enter.waitFor();
     await page.locator('#btn-exit-enter').tap();
+    assert.equal(await enter.isVisible(), false);
     assert.equal((await gps.innerText()).split(' · ')[0], destination);
     await key('KeyM');
     assert.equal(await page.locator('#world-find-car').isVisible(), false);

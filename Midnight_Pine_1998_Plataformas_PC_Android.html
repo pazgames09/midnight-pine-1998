@@ -3950,7 +3950,15 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             subTimer = setTimeout(() => { subBox.style.opacity = '0'; }, duration);
         }
 
+        // Context actions are rebuilt by the next unblocked simulation step.
+        function clearContextAction() {
+            state.contextType = null;
+            L('context-action-bar').style.display = 'none';
+            L('btn-context-action').onclick = null;
+        }
+
         function updateControlLayoutForMode() {
+            clearContextAction();
             const carL = document.getElementById('car-left-controls');
             const carR = document.getElementById('car-right-controls');
             const dpad = document.getElementById('walk-dpad');
@@ -4404,7 +4412,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
 
             if (!e.repeat && state.started && !state.paused) {
-                if (e.code === 'KeyE') {
+                if (e.code === 'KeyE' && mapPanel.hidden) {
                     if (state.registerOpen) closeGasRegister();
                     else if (state.npcModalOpen) closeNPCDialogue();
                     else if (state.fridgeOpen) closeMonsterFridgeModal();
@@ -5987,6 +5995,7 @@ const awakening = (()=>{
         }
         function openMap(){
             if(!canUseView()||viewRig.photo())return;
+            clearContextAction();
             clearDrive();state.speed=0;mapPanel.hidden=false;
             if(document.pointerLockElement)document.exitPointerLock?.();
             drawWorldMap();L('world-map-close').focus();

@@ -6,6 +6,82 @@
 })(globalThis, function () {
   'use strict';
 
+  // Keep rain audio and windshield updates tied to the same local or room weather.
+  function rainEffects() {
+    let lastTarget, lastWet, lastLight;
+    return {
+      updateSound(gain, now, weather, outside, sheltered) {
+        const volume = sheltered ? .06 : outside ? .32 : .22;
+        const target = weather === 'storm' ? volume * 1.25 : weather === 'rain' ? volume : 0;
+        if (target === lastTarget) return;
+        gain.setTargetAtTime(target, now, .12);
+        lastTarget = target;
+      },
+      shouldDrawGlass(wet, state) {
+        // Only remember what was actually painted. Weather can change while walking.
+        if (state.onFoot) return false;
+        const changed = wet !== lastWet || state.domeLightOn !== lastLight;
+        lastWet = wet;
+        lastLight = state.domeLightOn;
+        return changed || (wet && state.started);
+      }
+    };
+  }
+
+  function streetLighting(THREE, segments, lights, bulb, halo, pool) {
+    const poles = segments.filter(segment => segment.streetlight);
+    const nearest = new Array(lights.length);
+    const lit = bulb.color.clone();
+    const unlit = new THREE.Color(0x68727c);
+    const haloOpacity = halo.opacity, poolOpacity = pool.opacity;
+    let previousLevel;
+
+    return function update(clockSeconds, refZ, elapsed) {
+      // The sky's daylight cycle runs from 06:00 to 18:00, including room time.
+      const hour = (clockSeconds / 3600) % 24;
+      const level = THREE.MathUtils.smoothstep(Math.abs(hour - 12), 5, 6);
+      if (level !== previousLevel) {
+        previousLevel = level;
+        bulb.color.copy(unlit).lerp(lit, level);
+        halo.opacity = haloOpacity * level;
+        pool.opacity = poolOpacity * level;
+        halo.visible = pool.visible = level > 0;
+        if (!level) {
+          for (const light of lights) {
+            light.visible = false;
+            light.intensity = 0;
+          }
+        }
+      }
+      if (!level) return;
+
+      // Keep just the nearest poles in the existing light pool. Segment positions
+      // and visibility can change as road sections wrap or pass a town.
+      nearest.fill(null);
+      for (const segment of poles) {
+        if (!segment.streetlight.visible) continue;
+        const distance = Math.abs(segment.group.position.z + refZ);
+        for (let i = 0; i < nearest.length; i++) {
+          if (nearest[i] && distance >= Math.abs(nearest[i].group.position.z + refZ)) continue;
+          for (let j = nearest.length - 1; j > i; j--) nearest[j] = nearest[j - 1];
+          nearest[i] = segment;
+          break;
+        }
+      }
+      for (let i = 0; i < lights.length; i++) {
+        const light = lights[i], segment = nearest[i];
+        light.visible = !!segment;
+        if (!segment) {
+          light.intensity = 0;
+          continue;
+        }
+        const z = segment.group.position.z;
+        light.position.set(segment.streetlight.userData.bulbWorldX, 5.75, z);
+        light.intensity = level * (2.05 + Math.sin(elapsed * 24 + z * .13) * .08);
+      }
+    };
+  }
+
   function graphics(THREE, renderer, scene, segments) {
     const time = { value: 0 };
     const wet = { value: 0 };
@@ -265,6 +341,24 @@
     };
   }
 
+  const CAR_ENTRY_RADIUS = 3.6;
+  const bearings = ['↑ Frente', '↗ Frente à direita', '→ Direita', '↘ Atrás à direita',
+    '↓ Atrás', '↙ Atrás à esquerda', '← Esquerda', '↖ Frente à esquerda'];
+
+  function parkedCarGuide(state) {
+    const dx = state.carX - state.playerPos.x;
+    const dz = -state.distanceZ - state.playerPos.z;
+    const distance = Math.hypot(dx, dz);
+    // Walking forward is (-sin(yaw), -cos(yaw)). Positive bearings point right.
+    const angle = Math.atan2(dx, -dz) + state.walkYaw;
+    const sector = Math.round(angle * 4 / Math.PI);
+    return {
+      meters: Math.round(distance),
+      direction: bearings[(sector % 8 + 8) % 8],
+      canEnter: distance <= CAR_ENTRY_RADIUS
+    };
+  }
+
   const REGION_LENGTH = 256;
   const destinations = [
     ['village','Vila Linha Fria','small town'], ['city','Distrito Ferrugem','urban'],
@@ -291,7 +385,52 @@
       discoverable:kind!=='secret', variant:Math.floor(random()*4) };
   }
 
-  function streaming(THREE, scene, graphics) {
+  function signGeometry(THREE) {
+    const board = new THREE.BoxGeometry(6.4, 1.6, .14);
+    const { uv, normal } = board.attributes;
+    // The two outward-facing UV layouts already read left to right. Put the
+    // northbound face in the top half of the canvas, southbound in the bottom.
+    for (let i = 0; i < uv.count; i++) {
+      const z = normal.getZ(i);
+      if (z === 0) uv.setXY(i, .003, .003);
+      else uv.setY(i, uv.getY(i) * .5 + (z > 0 ? .5 : 0));
+    }
+    return board;
+  }
+
+  function paintSign(texture, spec) {
+    const ctx = texture.image.getContext('2d');
+    for (const face of [1, -1]) {
+      const right = spec.side * face > 0;
+      const y = face === 1 ? 0 : 128;
+      ctx.fillStyle = '#092725';
+      ctx.fillRect(0, y, 512, 128);
+      ctx.fillStyle = '#105342';
+      ctx.fillRect(8, y + 8, 496, 112);
+      ctx.strokeStyle = '#d7f4db';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(8, y + 8, 496, 112);
+      ctx.fillStyle = '#f6ffe9';
+      ctx.font = 'bold 58px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(spec.name, right ? 206 : 306, y + 65, 354);
+      // Flip the arrow alone, keeping the lettering readable on both sides.
+      ctx.save();
+      ctx.translate(right ? 446 : 66, y + 64);
+      ctx.scale(right ? 1 : -1, 1);
+      ctx.fillStyle = '#ffca55';
+      ctx.beginPath();
+      ctx.moveTo(-40, -12); ctx.lineTo(1, -12); ctx.lineTo(1, -39);
+      ctx.lineTo(42, 0); ctx.lineTo(1, 39); ctx.lineTo(1, 12);
+      ctx.lineTo(-40, 12); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    texture.needsUpdate = true;
+  }
+
+  function streaming(THREE, scene, graphics, doc = globalThis.document) {
+    const board = doc && signGeometry(THREE);
     const root=new THREE.Group();scene.add(root);
     const box=new THREE.BoxGeometry(1,1,1), cone=new THREE.ConeGeometry(1,1,7);
     const material=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.88,...extra});
@@ -301,34 +440,72 @@
       tree:material(0x254f3e), rock:material(0x51515c), sand:material(0x817158)
     };
     graphics.wind(palette.tree);
+    box.computeBoundingBox();
+    cone.computeBoundingBox();
+    // Include the wind shader's maximum lateral displacement before scaling and rotation.
+    const swayingTree = cone.boundingBox.clone().expandByVector(new THREE.Vector3(.16, 0, 0));
+    const instanceBox = new THREE.Box3();
     const transform=new THREE.Object3D(), live=new Map(), pool=[];
     let center=NaN,lastX=0,lastZ=0;
     function allocate() {
       const group=new THREE.Group(), batches={};
       for(const [key,mat] of Object.entries(palette)){
-        const mesh=new THREE.InstancedMesh(key==='tree'||key==='rock'?cone:box,mat,48);
-        // Three r128 does not recompute aggregate bounds on instance updates.
-        mesh.frustumCulled=false;mesh.count=0;mesh.receiveShadow=true;group.add(mesh);batches[key]=mesh;
+        // Three r128 tests geometry.boundingSphere. Share vertex buffers, but keep
+        // separate bounds for each batch so any active camera can cull it safely.
+        const shape = key==='tree'||key==='rock' ? cone : box;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setIndex(shape.index);
+        for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
+        geometry.boundingBox = new THREE.Box3();
+        geometry.boundingSphere = new THREE.Sphere();
+        const mesh = new THREE.InstancedMesh(geometry, mat, 48);
+        mesh.frustumCulled = true;
+        mesh.count=0;mesh.receiveShadow=true;group.add(mesh);batches[key]=mesh;
       }
       const waterMesh=new THREE.Mesh(graphics.plane,graphics.water);waterMesh.visible=false;group.add(waterMesh);
-      return { group,batches,water:waterMesh,solid:[],road:null,spec:null };
+      // Reuse one two-sided sign per pooled region. No textures are created while driving past it.
+      let sign;
+      if (board) {
+        const canvas = doc.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 256;
+        const map = new THREE.CanvasTexture(canvas);
+        sign = new THREE.Mesh(board, new THREE.MeshBasicMaterial({ map }));
+        sign.name = 'junction-sign';
+        group.add(sign);
+      }
+      return { group,batches,water:waterMesh,sign,solid:[],road:null,spec:null };
     }
     function prepare(record,index) {
       const spec=region(index), random=seeded(index^0x4ba1d);
       record.spec=spec;record.solid.length=0;record.road=null;
       record.group.position.set(spec.x,0,spec.z);
-      for(const batch of Object.values(record.batches))batch.count=0;
+      for(const batch of Object.values(record.batches)){
+        batch.count=0;
+        batch.geometry.boundingBox.makeEmpty();
+      }
       record.water.visible=false;
       const block=(kind,x,y,z,w,h,d,solid=false,angle=0)=>{
         const batch=record.batches[kind];
         transform.position.set(x,y,z);transform.rotation.set(0,angle,0);transform.scale.set(w,h,d);transform.updateMatrix();
         batch.setMatrixAt(batch.count++,transform.matrix);
+        const bounds = kind==='tree' ? swayingTree : kind==='rock' ? cone.boundingBox : box.boundingBox;
+        batch.geometry.boundingBox.union(instanceBox.copy(bounds).applyMatrix4(transform.matrix));
         if(solid)record.solid.push({x,z,w,d,y:y-h/2,top:y+h/2});
       };
       const branch=-spec.x*.52;
-      if(spec.kind!=='secret'){
+      if (record.sign) record.sign.visible = spec.discoverable;
+      if(spec.discoverable){
         block('road',branch,.006,0,Math.abs(spec.x)+7,.012,5.8);
         record.road={min:Math.min(spec.x,0)-3,max:Math.max(spec.x,0)+3,z:spec.z};
+        if (record.sign) {
+          // Cantilever from the opposite shoulder so the turn stays clear.
+          const poleX = -spec.side * 7.2;
+          block('road', poleX - spec.x, 3.1, 0, .22, 6.2, .22);
+          block('road', poleX / 2 - spec.x, 6.2, 0, Math.abs(poleX) + .22, .2, .2);
+          record.sign.position.set(-spec.x, 5.3, 0);
+          paintSign(record.sign.material.map, spec);
+        }
       }
       const building=(x,z,w,d,h)=>{
         block('wall',x-w/2,h/2,z,.26,h,d,true);
@@ -374,8 +551,20 @@
           if(['small town','urban','hospital','services'].includes(spec.style))building(spec.side*10,13,8,8,spec.style==='urban'?10:3.9);
       }
       for(let i=0;i<12;i++)block('tree',spec.side*(9+random()*10),2.4,(random()-.5)*43,1.6,5+random()*3,2,false,random()*7);
-      for(const batch of Object.values(record.batches))batch.instanceMatrix.needsUpdate=true;
+      for(const batch of Object.values(record.batches)){
+        batch.visible = batch.count > 0;
+        if (!batch.visible) continue;
+        batch.geometry.boundingBox.getBoundingSphere(batch.geometry.boundingSphere);
+        batch.instanceMatrix.needsUpdate=true;
+      }
+      updateVisibility(record);
       root.add(record.group);
+    }
+    function updateVisibility(record) {
+      const meters = Math.abs(lastZ - record.spec.z);
+      record.group.visible = meters < 320;
+      record.batches.tree.visible = record.batches.tree.count > 0 && meters < 158;
+      record.batches.window.visible = record.batches.window.count > 0 && meters < 125;
     }
     function update(x,z) {
       lastX=x;lastZ=z;
@@ -383,12 +572,7 @@
       center=next;
       for(const [index,record] of live){
         if(Math.abs(index-center)>2){root.remove(record.group);live.delete(index);pool.push(record);}
-        else {
-          const meters=Math.abs(z-record.spec.z);
-          record.group.visible=meters<320;
-          record.batches.tree.visible=meters<158;
-          record.batches.window.visible=meters<125;
-        }
+        else updateVisibility(record);
       }
       // At most one region of mesh data per rendered frame.
       for(const index of [center,center+1,center-1,center+2,center-2]){
@@ -416,31 +600,107 @@
   }
 
   function ambientTraffic(THREE, scene) {
-    const root=new THREE.Group();
-    const body=new THREE.InstancedMesh(new THREE.BoxGeometry(1.63,.56,3.48),
-      new THREE.MeshStandardMaterial({color:0x6d7b7d,roughness:.43,metalness:.31}),4);
-    const top=new THREE.InstancedMesh(new THREE.BoxGeometry(1.34,.43,1.57),
-      new THREE.MeshStandardMaterial({color:0x253d48,roughness:.29}),4);
-    const lights=new THREE.InstancedMesh(new THREE.BoxGeometry(1.25,.10,.09),
-      new THREE.MeshBasicMaterial({color:0xeaa69a}),4);
-    for(const mesh of [body,top,lights]){mesh.frustumCulled=false;root.add(mesh);}
+    const root = new THREE.Group();
+    root.name = 'traffic';
+    root.visible = false;
     scene.add(root);
-    const dummy=new THREE.Object3D();
-    function update(z,time,playing){
-      root.visible=playing;
-      if(!playing)return;
-      const start=Math.floor((-z-98)/330)*330;
-      for(let i=0;i<4;i++){
-        const south=i%2===1;
-        const progress=((time*(south?14:19)+i*79)%330+330)%330;
-        const along=-(start+i*87+progress);
-        dummy.position.set(south?-2.5:2.5,.52,along);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);
-        dummy.position.y=.98;dummy.updateMatrix();top.setMatrixAt(i,dummy.matrix);
-        dummy.position.y=.60;dummy.position.z+=south?-1.75:1.75;dummy.updateMatrix();lights.setMatrixAt(i,dummy.matrix);
-      }
-      for(const mesh of [body,top,lights])mesh.instanceMatrix.needsUpdate=true;
+
+    // Keep four fixed batches. Build detail once, with no per-car lights or textures.
+    function batch(name, geometry, material, capacity) {
+      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      root.add(mesh);
+      return mesh;
     }
-    return {update};
+    const paint = new THREE.MeshStandardMaterial({ roughness: .4, metalness: .23 });
+    const bodies = batch('body', new THREE.BoxGeometry(1, 1, 1), paint, 4 * 9);
+    const glass = new THREE.BoxGeometry(1.55, .54, 2.28);
+    const corners = glass.attributes.position;
+    for (let i = 0; i < corners.count; i++) {
+      if (corners.getY(i) > 0) {
+        corners.setX(i, corners.getX(i) * .88);
+        corners.setZ(i, corners.getZ(i) * .69 + .11);
+      }
+    }
+    glass.computeVertexNormals();
+    const cabins = batch('glass', glass,
+      new THREE.MeshStandardMaterial({ color: 0x253d48, roughness: .2, metalness: .35 }), 4);
+    const wheel = new THREE.CylinderGeometry(.31, .31, .22, 12);
+    wheel.rotateZ(Math.PI / 2);
+    const wheels = batch('wheels', wheel,
+      new THREE.MeshStandardMaterial({ color: 0x181b21, roughness: .86 }), 16);
+    const lamps = batch('lamps', new THREE.BoxGeometry(.35, .13, .07),
+      new THREE.MeshBasicMaterial(), 16);
+    const paints = [0x967563, 0x485d72, 0x6e867e, 0x993f38];
+    const tint = new THREE.Color();
+    const slots = [-1, -1, -1, -1];
+    function repaint(i, car) {
+      slots[i] = car;
+      tint.setHex(paints[car]);
+      bodies.setColorAt(i * 9, tint);
+      bodies.setColorAt(i * 9 + 1, tint);
+      bodies.setColorAt(i * 9 + 2, tint.setHex(0x24292e));
+      bodies.setColorAt(i * 9 + 3, tint);
+      bodies.setColorAt(i * 9 + 4, tint);
+      for (let j = 0; j < 4; j++) {
+        bodies.setColorAt(i * 9 + 5 + j, tint.setHex(0xb8bab6));
+        lamps.setColorAt(i * 4 + j, tint.setHex(j < 2 ? 0xffefc4 : 0xff3221));
+      }
+      bodies.instanceColor.needsUpdate = true;
+      lamps.instanceColor.needsUpdate = true;
+    }
+
+    const dummy = new THREE.Object3D();
+    function place(mesh, index, x, y, z, w = 1, h = 1, d = 1, spin = 0, yaw = 0) {
+      dummy.position.set(x, y, z);
+      dummy.scale.set(w, h, d);
+      dummy.rotation.set(spin, yaw, 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    }
+
+    // Periodic world positions, independent of the player's current road segment.
+    // Recycle only beyond the visible road, never at a shared segment boundary.
+    const period = 480;
+    function update(z, time, playing) {
+      root.visible = playing;
+      if (!playing) return;
+      let count = 0;
+      for (let i = 0; i < 4; i++) {
+        const direction = i % 2 ? 1 : -1;
+        const x = -direction * 2.5;
+        const travel = direction * (direction > 0 ? 14 : 19) * time;
+        const worldZ = travel - (i % 2 ? 86 : 48) + (i >> 1) * period / 2;
+        const along = worldZ + Math.round((z - worldZ) / period) * period;
+        // The road ends about 24 m behind the player. Hide the car off the asphalt.
+        if (along > z + 21 || along < z - 225) continue;
+        const slot = count++;
+        if (slots[slot] !== i) repaint(slot, i);
+        const body = slot * 9;
+        place(bodies, body, x, .56, along, 1.76, .56, 3.95);
+        place(bodies, body + 1, x, 1.38, along - direction * .23, 1.39, .07, 1.60);
+        place(bodies, body + 2, x, .36, along, 1.79, .13, 4.04);
+        place(bodies, body + 3, x, .57, along - direction * 1.99, 1.82, .13, .1);
+        place(bodies, body + 4, x, .57, along + direction * 1.99, 1.82, .13, .1);
+        place(cabins, slot, x, 1.10, along - direction * .12, 1, 1, 1, 0, direction > 0 ? Math.PI : 0);
+        for (let j = 0; j < 4; j++) {
+          const side = j % 2 ? 1 : -1;
+          const end = j < 2 ? direction : -direction;
+          place(wheels, slot * 4 + j, x + side * .81, .31, along + end * 1.29,
+            1, 1, 1, travel / .31);
+          place(bodies, body + 5 + j, x + side * .925, .31, along + end * 1.29,
+            .025, .09, .34, travel / .31);
+          place(lamps, slot * 4 + j, x + side * .59, .72, along + end * 1.98);
+        }
+      }
+      bodies.count = count * 9;
+      cabins.count = count;
+      lamps.count = wheels.count = count * 4;
+      for (const mesh of root.children) mesh.instanceMatrix.needsUpdate = true;
+    }
+    return { update };
   }
 
   function telemetry(capacity = 180) {
@@ -463,5 +723,5 @@
       }
     };
   }
-  return { graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
+  return { parkedCarGuide, CAR_ENTRY_RADIUS, rainEffects, streetLighting, graphics, character, cameraRig, region, streaming, ambientTraffic, telemetry, REGION_LENGTH };
 });

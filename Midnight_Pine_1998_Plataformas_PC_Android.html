@@ -1176,6 +1176,8 @@ body.world-photo :is(.cockpit-quick,#cockpit-actions,#cockpit-left,#cockpit-spee
 #world-map-canvas{display:block;width:100%;max-height:30vh;margin:8px 0;background:#10252a;object-fit:contain}
 #world-map-sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:5px;margin:8px 0}
 #world-gps{position:fixed;z-index:11;left:50%;top:7%;transform:translateX(-50%);padding:5px 10px;background:#0b1720c9;color:#d3f4db;border-radius:5px}
+#top-controls #world-find-car{width:100%;margin-top:6px;border-color:#76c8da;color:#bceefa}
+#world-gps[data-car]{top:max(52px,env(safe-area-inset-top));pointer-events:none;font:700 12px/1.3 Arial,sans-serif;color:#bceefa;background:#071923ed;border:1px solid #477b89;white-space:nowrap}
 body.world-photo #world-gps{display:none}
 </style><style>
 #world-meter{position:absolute;z-index:20;right:12px;bottom:14%;color:#c9efda;background:#051c21d9;padding:5px 8px;font:11px monospace}
@@ -1312,6 +1314,7 @@ body.world-photo :is(#world-training,#world-contact){visibility:hidden}
         <div class="cockpit-quick"><button class="retro-btn" id="btn-exit-enter">SAIR [E]</button><button class="retro-btn" id="btn-beam">FAROL [F]</button><button id="cockpit-actions-toggle" class="retro-btn" type="button" aria-expanded="false" aria-controls="cockpit-actions" aria-label="Mais comandos">•••</button><button class="retro-btn" id="btn-pause">II PAUSA</button></div>
         <section id="world-map" hidden role="dialog" aria-modal="true" aria-labelledby="world-map-title">
 <header><h2 id="world-map-title">Mapa da rodovia</h2><button class="retro-btn" id="world-map-close">Fechar</button></header>
+<button type="button" class="retro-btn" id="world-find-car" hidden>Voltar ao carro</button>
 <canvas id="world-map-canvas" width="460" height="210" aria-label="Regiões e rodovia"></canvas>
 <div id="world-map-sites"></div>
 <button class="retro-btn" id="world-discover" hidden>Registrar descoberta</button><button class="retro-btn" id="world-gps-off">Limpar rota</button>
@@ -1699,7 +1702,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 filter.Q.value = 0.65;
 
                 this.rainGain = this.ctx.createGain();
-                this.rainGain.gain.value = 0.22;
+                this.rainGain.gain.value = 0;
 
                 src.connect(filter);
                 filter.connect(this.rainGain);
@@ -1763,7 +1766,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 }
 
                 if (this.rainGain) {
-                    this.rainGain.gain.setTargetAtTime(insideStore ? 0.06 : (isOutside ? 0.32 : 0.22), now, 0.12);
+                    rainEffects.updateSound(this.rainGain.gain, now, awakening.weather(), isOutside, insideStore);
                 }
 
                 if (this.radioMode === 2 && !insideStore) {
@@ -2016,6 +2019,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             }
         }
 
+        const rainEffects = MP98Infinite.rainEffects();
         const audio = new HorrorCarAudio();
 
         // =========================================================================
@@ -3282,6 +3286,10 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             });
         }
 
+        const updateStreetLighting = MP98Infinite.streetLighting(
+            THREE, roadSegments, streetPointLights, lampBulbMat, lampHaloMat, lightPoolMat
+        );
+
         // =========================================================================
         // 9. POSTO DE GASOLINA ANOS 90 COMPLETO (A CADA 2 KM)
         // =========================================================================
@@ -3942,7 +3950,15 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             subTimer = setTimeout(() => { subBox.style.opacity = '0'; }, duration);
         }
 
+        // Context actions are rebuilt by the next unblocked simulation step.
+        function clearContextAction() {
+            state.contextType = null;
+            L('context-action-bar').style.display = 'none';
+            L('btn-context-action').onclick = null;
+        }
+
         function updateControlLayoutForMode() {
+            clearContextAction();
             const carL = document.getElementById('car-left-controls');
             const carR = document.getElementById('car-right-controls');
             const dpad = document.getElementById('walk-dpad');
@@ -3965,6 +3981,10 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 carR.style.display = 'flex';
                 dpad.style.display = 'none';
                 crosshair.style.display = 'none';
+                if (guidingToCar) {
+                    guidingToCar=false;
+                    refreshGps();
+                }
                 btnExitEnter.textContent = 'SAIR [E]';
                 btnExitEnter.classList.remove('active');
                 btnBeam.textContent = state.highBeam ? 'ALTO [F]' : 'FAROL [F]';
@@ -4149,7 +4169,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
         function enterCar() {
             if (!state.onFoot) return;
             const distToCar = Math.hypot(state.playerPos.x - state.carX, state.playerPos.z - (-state.distanceZ));
-            if (distToCar > 3.6) {
+            if (distToCar > MP98Infinite.CAR_ENTRY_RADIUS) {
                 showSubtitle('Aproxime-se da porta do carro para entrar.', 2400);
                 return;
             }
@@ -4392,7 +4412,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
             if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
 
             if (!e.repeat && state.started && !state.paused) {
-                if (e.code === 'KeyE') {
+                if (e.code === 'KeyE' && mapPanel.hidden) {
                     if (state.registerOpen) closeGasRegister();
                     else if (state.npcModalOpen) closeNPCDialogue();
                     else if (state.fridgeOpen) closeMonsterFridgeModal();
@@ -5553,7 +5573,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                         state.contextType = 'talk_npc';
                         state.activeNPC = nearestNPC;
                         contextBtn.onclick = () => openNPCDialogue(nearestNPC);
-                    } else if (distToCar < 3.4) {
+                    } else if (distToCar <= MP98Infinite.CAR_ENTRY_RADIUS) {
                         contextBar.style.display = 'block';
                         contextBtn.textContent = 'ENTRAR NO CARRO [E]';
                         state.contextType = 'enter_car';
@@ -5576,7 +5596,6 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 const sixthSenseActive = state.activeMonsterBuff && state.activeMonsterBuff.id === 'ultra_violet';
                 state.spookyCooldown -= dt;
                 const totalSpan = NUM_SEGMENTS * SEGMENT_LEN;
-                const activeLampBulbs = [];
 
                 roadSegments.forEach(seg => {
                     while (seg.group.position.z > -refZ + SEGMENT_LEN * 2.5) {
@@ -5618,27 +5637,9 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                     if (seg.streetlight) {
                         const hideLamp = nearCity || (seg.streetlight.userData.side === 1 && (nearGas || nearMart));
                         seg.streetlight.visible = !hideLamp;
-                        if (!hideLamp) {
-                            activeLampBulbs.push({
-                                x: seg.streetlight.userData.bulbWorldX,
-                                z: seg.group.position.z,
-                                dist: Math.abs(worldZ - refZ)
-                            });
-                        }
                     }
                 });
-
-                activeLampBulbs.sort((a, b) => a.dist - b.dist);
-                for (let p = 0; p < STREETLIGHT_POOL_SIZE; p++) {
-                    const pl = streetPointLights[p];
-                    if (activeLampBulbs[p]) {
-                        pl.visible = true;
-                        pl.position.set(activeLampBulbs[p].x, 5.75, activeLampBulbs[p].z);
-                        pl.intensity = 2.05 + Math.sin(elapsed * 24 + p * 3) * 0.08;
-                    } else {
-                        pl.visible = false;
-                    }
-                }
+                updateStreetLighting(state.clockSeconds, refZ, elapsed);
 
                 // Neblina reduzida quando Monster Ultra White está ativo
                 const ultraWhiteActive = state.activeMonsterBuff && state.activeMonsterBuff.id === 'ultra_white';
@@ -5695,8 +5696,7 @@ return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sec
                 wiperGroupL.rotation.z = wiperRotZ;
                 wiperGroupR.rotation.z = wiperRotZ;
 
-                const glassChanged=awakening.glassDirty();
-                if(!state.onFoot&&(wet&&state.started||glassChanged)){
+                if (rainEffects.shouldDrawGlass(wet, state)) {
                 glassCtx.clearRect(0, 0, 256, 128);
                 glassCtx.fillStyle = state.domeLightOn ? 'rgba(255, 190, 120, 0.08)' : 'rgba(140, 175, 200, 0.03)';
                 glassCtx.fillRect(0, 0, 256, 128);
@@ -5942,13 +5942,15 @@ const awakening = (()=>{
       const next=lowSamples>=2&&level>0?level-1:goodSamples>=8&&level<order.indexOf(preferredQuality())?level+1:level;
       if(next!==level){lowSamples=goodSamples=0;qualityCooldown=now+6500;setQuality(order[next],false);}
     }}return true;}
-  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16,glassDirty:()=>{const key=weather+state.domeLightOn;if(key===previousGlass)return false;previousGlass=key;return true;}};
+  window.addEventListener('pagehide',save);setQuality(quality);renderPanel();return {frame,shouldRender,collision,movementFactor,graphics,draw:view=>graphics.render(view,graphical.bloom,graphical.ao),isOpen:()=>!root.hidden,weather:()=>weather,grip:()=>1-wetness*.16};
 })();
 
         const infiniteWorld=MP98Infinite.streaming(THREE,scene,awakening.graphics);
         const mapPanel=L('world-map'),mapSites=L('world-map-sites'),gpsOutput=L('world-gps');
         const mapCtx=L('world-map-canvas').getContext('2d');
         let waypoint=null, pendingDiscovery=null, expeditionBusy=false;
+        const findCar=L('world-find-car');
+        let guidingToCar=false, nextCarGuide=0;
         const expeditionStatus=L('world-expedition-status');
         function displayExpedition(data){
             const items=L('world-cosmetics');items.replaceChildren();
@@ -5986,9 +5988,14 @@ const awakening = (()=>{
             closeMap();
         };
         function playerCoordinates(){return state.onFoot?state.playerPos:{x:state.carX,z:-state.distanceZ};}
-        function closeMap(){mapPanel.hidden=true;clearDrive();}
+        function closeMap(){
+            if(mapPanel.contains(document.activeElement))document.activeElement.blur();
+            mapPanel.hidden=true;
+            clearDrive();
+        }
         function openMap(){
             if(!canUseView()||viewRig.photo())return;
+            clearContextAction();
             clearDrive();state.speed=0;mapPanel.hidden=false;
             if(document.pointerLockElement)document.exitPointerLock?.();
             drawWorldMap();L('world-map-close').focus();
@@ -5997,7 +6004,12 @@ const awakening = (()=>{
             const {x,z}=playerCoordinates(),places=infiniteWorld.nearby();
             pendingDiscovery=places.find(place=>Math.hypot(place.x-x,place.z-z)<15);
             L('world-discover').hidden=!(pendingDiscovery&&league.account&&radio.joined&&ownSocket());
-            function select(place){waypoint=place;closeMap();refreshGps();}
+            function select(place){guidingToCar=false;waypoint=place;closeMap();refreshGps();}
+            findCar.hidden=!state.onFoot;
+            if(state.onFoot) {
+                const guide=MP98Infinite.parkedCarGuide(state);
+                findCar.textContent='Voltar ao carro · '+guide.meters+' m';
+            }
             mapCtx.clearRect(0,0,460,210);mapCtx.fillStyle='#13282b';mapCtx.fillRect(0,0,460,210);
             mapCtx.fillStyle='#677877';mapCtx.fillRect(222,0,16,210);
             for(const place of places){
@@ -6006,6 +6018,11 @@ const awakening = (()=>{
                 mapCtx.fillStyle='#52705a';mapCtx.fillRect(Math.min(230,px),py-1,Math.abs(px-230),3);
                 mapCtx.fillStyle='#cbe898';mapCtx.beginPath();mapCtx.arc(px,py,5,0,Math.PI*2);mapCtx.fill();
             }
+            if(state.onFoot){
+                const cx=230+state.carX*4.6,cy=105+(-state.distanceZ-z)*.19;
+                mapCtx.strokeStyle='#88e7ff';mapCtx.lineWidth=2;
+                mapCtx.strokeRect(cx-8,cy-8,16,16);
+            }
             mapCtx.fillStyle='#f8bf78';mapCtx.beginPath();mapCtx.arc(230+x*4.6,105,6,0,Math.PI*2);mapCtx.fill();
             mapSites.replaceChildren(...places.map(place=>{
                 const button=document.createElement('button');button.className='retro-btn';
@@ -6013,8 +6030,23 @@ const awakening = (()=>{
                 button.onclick=()=>select(place);return button;
             }));
         }
+        // A temporary walking guide leaves the selected destination intact.
+        findCar.onclick=()=>{
+            if(!state.onFoot)return;
+            guidingToCar=true;
+            closeMap();
+            refreshGps();
+        };
         function refreshGps(){
-            gpsOutput.hidden=!waypoint;
+            gpsOutput.toggleAttribute('data-car',guidingToCar);
+            gpsOutput.hidden=!waypoint&&!guidingToCar;
+            if(guidingToCar){
+                const guide=MP98Infinite.parkedCarGuide(state);
+                const label=guide.canEnter?'Carro ao alcance · Entrar [E]':
+                    'Carro · '+guide.meters+' m · '+guide.direction;
+                if(gpsOutput.textContent!==label)gpsOutput.textContent=label;
+                return;
+            }
             if(!waypoint)return;
             const {x,z}=playerCoordinates();
             const meters=Math.round(Math.hypot(waypoint.x-x,waypoint.z-z));
@@ -6023,7 +6055,7 @@ const awakening = (()=>{
         }
         L('world-map-open').onclick=openMap;
         L('world-map-close').onclick=closeMap;
-        L('world-gps-off').onclick=()=>{waypoint=null;refreshGps();closeMap();};
+        L('world-gps-off').onclick=()=>{guidingToCar=false;waypoint=null;refreshGps();closeMap();};
         const cameraBlock=(x,z,y)=>awakening.collision(x,z)||infiniteWorld.collision(x,z,y) ||
             (y<3.8 && x>16.4 && x<25.2 && Math.abs(z-gasStationGroup.position.z)<7.7) ||
             (y<3.8 && x>11.2 && x<18.3 && Math.abs(z-miniMartGroup.position.z)<6) ||
@@ -6108,7 +6140,7 @@ const awakening = (()=>{
             if(lesson===0&&state.speed>3)lesson=1;
             if(lesson===1&&(state.onFoot||viewRig.mode()!=='cabin'))lesson=2;
             if(lesson===2&&waypoint)finishTraining();
-            training.hidden=lesson<0||!state.started||state.paused||!mapPanel.hidden||awakening.isOpen()||viewRig.photo();
+            training.hidden=lesson<0||guidingToCar||!state.started||state.paused||!mapPanel.hidden||awakening.isOpen()||viewRig.photo();
             if(lesson===lastLesson||lesson<0)return;
             lastLesson=lesson;
             trainingLine.textContent=['Acelere para sair. Use as setas ou os pedais na tela.',
@@ -6146,9 +6178,9 @@ const awakening = (()=>{
                 +' · '+info.render.calls+' chamadas na última passagem · '+info.memory.geometries+' geometrias'
                 +' · '+info.memory.textures+' texturas · '+infiniteWorld.count()+' regiões'+(networkLatency===null?'':' · RTT '+networkLatency+' ms');
         }
-        let previousGlass, previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
+        let previewLast=0;const previewCtx=L('drive-preview').getContext('2d');
         const simulationStep=1/60;
-        let simulationDebt=0, simulationTime=0;
+        let simulationDebt=0, simulationTime=0, trafficTime=0;
         document.addEventListener('visibilitychange',()=>{
             clearDrive();runPressed=false;photoPointer=null;
             simulationDebt=0;lastTime=performance.now();
@@ -6165,6 +6197,8 @@ const awakening = (()=>{
                 if(!simulationTime)simulationTime=now*.001-dt;
                 while(simulationDebt>=simulationStep){
                     simulationTime+=simulationStep;
+                    if (!state.started) trafficTime=0;
+                    else if (!state.paused) trafficTime+=simulationStep;
                     updateSimulation(simulationStep,simulationTime);
                     awakening.frame(simulationStep,simulationTime);
                     viewRig.update(simulationStep);
@@ -6178,9 +6212,13 @@ const awakening = (()=>{
                     });
                     simulationDebt-=simulationStep;
                 }
-                if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500)){leagueRender();refreshGps();updateTraining();refreshContact(now*.001);}
+                if(Math.floor(now/500)!==Math.floor((now-dt*1000)/500)){leagueRender();if(!guidingToCar)refreshGps();updateTraining();refreshContact(now*.001);}
+                if(guidingToCar && now>=nextCarGuide){
+                    nextCarGuide=now+100;
+                    refreshGps();
+                }
                 if(awakening.shouldRender(now)){
-                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);traffic.update(position.z,simulationTime,state.started);
+                    const position=playerCoordinates();infiniteWorld.update(position.x,position.z);traffic.update(position.z,trafficTime,state.started);
                     const started=meterToggle.checked?performance.now():0;
                     aeroView();awakening.draw(viewRig.active(dt,now*.001));
                     if(started)updateMeter(now,performance.now()-started);

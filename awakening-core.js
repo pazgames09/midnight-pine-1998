@@ -24,4 +24,31 @@ function completeMissions(stats){
   return completed;
 }
 function sector(i){const j=((i%5)+5)%5;return {id:'sector-'+i,type:['Abrigo 07','Hospital Santa Bruma','Laboratório N-98','Lago da Vigília','Gruta do Eco'][j],kind:j,x:-24,z:-(140+i*480),item:['food','kit','scrap','water','cloth'][j],doc:['07 / O rádio não desliga sozinho.','12 / Os relógios pararam às 02:47.','19 / A frequência N-98 altera a percepção.','23 / A água reflete um céu que não existe.','31 / O eco responde antes da voz.'][j]};}
-return {clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sector,missions,completeMissions};});
+// These transmissions reference the mission IDs, not the repeating site names.
+const clues = {
+  'sector-0': 'Quem está ouvindo? Deixei a fita no Abrigo 07. Siga a passarela até a luz verde.',
+  'sector-1': 'O último plantão de Santa Bruma acabou às 02h47. A chamada da enfermaria continua tocando.',
+  'sector-2': 'Aqui é a técnica do N-98. A gravação de amanhã já chegou. Procure o arquivo na entrada do laboratório.',
+  'sector-3': 'O farol refletiu no Lago da Vigília. Não havia carro na margem. Deixei o registro no píer.',
+  'sector-4': 'Na Gruta do Eco, contei três passos depois que parei. A última fita ficou na boca da gruta.'
+};
+const markerOffset = 2, investigationRadius = 3.4;
+const signals = missions.flatMap(mission => mission.docs.map(id => {
+  const site = sector(Number(id.slice(7)));
+  return Object.freeze({signalId:id, name:site.type, x:site.x + markerOffset, z:site.z, clue:clues[id]});
+}));
+function nextSignal(docs) {
+  return signals.find(signal => !docs.has(signal.signalId)) || null;
+}
+function signalHint(signal, position, onFoot) {
+  const dx = signal.x - position.x, dz = signal.z - position.z;
+  if (!onFoot) {
+    if (Math.abs(dz) <= 10) return 'Estacione e siga a pé';
+    return Math.round(Math.abs(dz)) + ' m para ' + (dz < 0 ? 'norte' : 'sul');
+  }
+  const distance = Math.hypot(dx, dz);
+  if (distance <= investigationRadius) return 'Investigar [J]';
+  const direction = Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 'norte' : 'sul') : (dx < 0 ? 'oeste' : 'leste');
+  return Math.round(distance) + ' m · ' + direction;
+}
+return {nextSignal,signalHint,markerOffset,investigationRadius,clamp,items,recipes,fresh,normalize,size,capacity,add,craft,use,tick,sector,missions,completeMissions};});

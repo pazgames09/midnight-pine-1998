@@ -41,7 +41,14 @@ async function main() {
     await page.locator('#aw-open').click();
     await page.locator('#reborn-opacity').fill('65');
     await page.locator('#aw-quality').selectOption('low');
-    await page.locator('#aw-close').click();
+    const track = page.locator('#aw-track');
+    await page.locator('#aw-tune').fill('105');
+    assert.equal(await track.isVisible(), false);
+    await page.locator('#aw-tune').fill('98');
+    assert.match(await page.locator('#aw-transcript').innerText(), /Abrigo 07/);
+    await track.tap();
+    assert.equal(await page.locator('#aw-panel').isVisible(), false);
+    assert.match(await page.locator('#world-gps').innerText(), /Abrigo 07 · 140 m para norte/);
     assert.equal(await page.locator('body').evaluate(body => body.style.getPropertyValue('--reborn-touch-opacity')), '0.65');
     const key = code => page.evaluate(code => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles:true })), code);
     await key('KeyC');
@@ -126,10 +133,22 @@ async function main() {
     const desktop = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     desktop.on('pageerror', error => errors.push(error.message));
     desktop.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    await desktop.addInitScript(() => {
+      localStorage.setItem('mp98.awakening.v2.guest', JSON.stringify({ docs: ['sector-0'], xp: 30 }));
+    });
     await desktop.goto('http://127.0.0.1:' + server.address().port);
     await desktop.locator('#choose-pc').click();
     await desktop.locator('#btn-play').click();
     await desktop.locator('body.mp98-playing').waitFor();
+    await desktop.keyboard.press('i');
+    const nextFile = desktop.locator('#aw-track');
+    await nextFile.waitFor();
+    assert.match(await nextFile.innerText(), /Hospital Santa Bruma/);
+    await nextFile.press('Enter');
+    assert.match(await desktop.locator('#world-gps').innerText(), /Hospital Santa Bruma · 620 m para norte/);
+    const saved = await desktop.evaluate(() => JSON.parse(localStorage.getItem('mp98.awakening.v2.guest')));
+    assert.deepEqual(saved.docs, ['sector-0']);
+    assert.equal(saved.xp, 30);
     await desktop.keyboard.press('e');
     await desktop.keyboard.press('m');
     await desktop.locator('#world-find-car').click();
@@ -145,7 +164,7 @@ async function main() {
     await desktop.locator('#world-gps-off').click();
     assert.equal(await guide.isVisible(), false);
     assert.deepEqual(errors.filter(error => !/favicon|404/.test(error)), []);
-    console.log('WebGL, placas nos dois sentidos, menu Android, câmeras, fotografia, GPS, retorno ao carro por toque e teclado, bloom, telemetria e pausa verificados no Chromium.');
+    console.log('WebGL, placas nos dois sentidos, menu Android, câmeras, fotografia, rádio 98 MHz, GPS, retorno ao carro por toque e teclado, bloom, telemetria e pausa verificados no Chromium.');
   } finally {
     await browser?.close();
     server.close();
